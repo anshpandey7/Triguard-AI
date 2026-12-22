@@ -1,56 +1,48 @@
 """
 orchestrator.py
-Multi-Agent Pipeline Orchestrator — OpenClaw SDK integrated.
+Multi-Agent Pipeline Orchestrator.
 
-OpenClaw integration points:
-  1. OpenClawClient — wraps the entire pipeline run inside the SDK's managed context,
-     enabling gateway-level session tracking and cost monitoring.
-  2. Pipeline — chains Analyst → Risk → Trader as named OpenClaw steps, exactly
-     matching the SDK's Pipeline.add_step() / .run() pattern.
-  3. CostTracker — records token usage and USD cost for every agent execution.
-  4. AuditCallback — hooks on_execution_start / on_execution_end into TriGuard's
-     audit logger so every OpenClaw agent step is persisted to audit_log.jsonl.
+Runs the deterministic enforcement pipeline:
+  Analyst Agent → [ArmorIQ Gate 1] → Risk Agent → [ArmorIQ Gate 2] → (Delegation) → Trader Agent
 
-ArmorIQ gates sit BETWEEN every Pipeline step and are never bypassed.
-Falls back gracefully if the OpenClaw gateway is not running.
+Supports:
+  - alpaca-py (TradingClient + StockHistoricalDataClient) for real paper trading
+  - Clearly labeled simulated dev mode when Alpaca credentials are not configured
+  - Optional openclaw-sdk observability / CostTracker when OPENCLAW_GATEWAY_WS_URL is set
+    (never runs Trader steps through OpenClaw prior to ArmorIQ approval)
 """
 
 import os
 import sys
 import uuid
+from typing import List, Optional
+from pydantic import BaseModel
+
 sys.path.insert(0, os.path.dirname(__file__))
 
 from agents.analyst_agent import AnalystAgent
 from agents.risk_agent import RiskAgent
 from agents.trader_agent import TraderAgent
-from enforcement import ArmorIQ
 from audit_logger import audit_logger
 from delegation import issue_token, validate_delegation
-from pydantic import BaseModel
-from typing import List, Optional
-from datetime import datetime
+from enforcement import ArmorIQ, is_us_market_open
 
-# ── OpenClaw SDK bootstrap (graceful if gateway absent) ───────────────────────
+# ── Optional OpenClaw SDK bootstrap ───────────────────────────────────────────
 
 try:
     from openclaw_sdk import OpenClawClient
-    from openclaw_sdk.pipeline.pipeline import Pipeline as OcPipeline
     from openclaw_sdk.tracking.cost import CostTracker
     from openclaw_sdk.callbacks.handler import CallbackHandler
     from openclaw_sdk.core.types import ExecutionResult as OcResult
 
     class _AuditCallback(CallbackHandler):
-        """
-        Bridges openclaw-sdk lifecycle events → TriGuard audit logger.
-        Registered on every OpenClawClient.connect() call in Orchestrator.run().
-        """
         def __init__(self, session_id: str):
             self.session_id = session_id
 
         async def on_execution_start(self, agent_id: str, query: str) -> None:
             print(
                 f"[OpenClaw] Session={self.session_id} | "
-                f"Agent='{agent_id}' starting | query='{query[:50]}...'"
+                f"Agent='{agent_id}' starting | query='{query[:50]}'"
             )
 
         async def on_execution_end(self, agent_id: str, result: OcResult) -> None:
@@ -61,156 +53,106 @@ try:
             )
 
     _OC_AVAILABLE = True
-    print("[Orchestrator] openclaw-sdk loaded — SDK pipeline active")
-
 except ImportError:
     _OC_AVAILABLE = False
-    OcPipeline = None
+    OpenClawClient = None
     CostTracker = None
     _AuditCallback = None
-    print("[Orchestrator] openclaw-sdk not installed — running in direct mode")
 
 
-# ── Pipeline Step (frontend console display) ──────────────────────────────────
+# ── Pipeline Models ───────────────────────────────────────────────────────────
 
 class PipelineStep(BaseModel):
     type: str       # "label" | "info" | "success" | "error" | "warn" | "text"
     text: str
+
 
 class PipelineResult(BaseModel):
     session_id: str
     allowed: bool
     steps: List[PipelineStep]
     order_id: Optional[str] = None
-    final_status: str           # "EXECUTED" | "BLOCKED" | "ERROR"
+    final_status: str                         # "EXECUTED" | "SIMULATED" | "BLOCKED" | "ERROR"
+    mode: str = "dev_mode"                    # "paper_trading" | "dev_mode"
     violations: Optional[list] = None
-    oc_cost_summary: Optional[str] = None   # populated when openclaw-sdk is active
+    oc_cost_summary: Optional[str] = None
 
 
 # ── Orchestrator ──────────────────────────────────────────────────────────────
 
 class Orchestrator:
     """
-    Wires together all TriGuard agents and ArmorIQ gates.
-    When the OpenClaw gateway is reachable, the full pipeline runs inside
-    an OpenClawClient context with Pipeline, CostTracker, and callbacks.
-    When the gateway is absent, the identical logic runs directly (no functionality lost).
+    Wires together TriGuard agents, ArmorIQ gates, bounded delegation, and audit logging.
     """
 
-    # OpenClaw agent IDs — must match registered agents in the gateway
     OC_AGENT_ANALYST = "triguard-analyst"
-    OC_AGENT_RISK     = "triguard-risk"
-    OC_AGENT_TRADER   = "triguard-trader"
+    OC_AGENT_RISK = "triguard-risk"
+    OC_AGENT_TRADER = "triguard-trader"
 
     def __init__(self):
-        self.alpaca   = self._init_alpaca()
-        self.armoriq  = ArmorIQ()
-
-        # Cost tracker (active only when openclaw-sdk is available)
+        self.alpaca, self.data_client = self._init_alpaca()
+        self.armoriq = ArmorIQ()
         self.cost_tracker = CostTracker() if _OC_AVAILABLE else None
+
+    @property
+    def mode(self) -> str:
+        return "paper_trading" if self.alpaca is not None else "dev_mode"
 
     def _init_alpaca(self):
         try:
             from dotenv import load_dotenv
             load_dotenv()
-            import alpaca_trade_api as tradeapi
-            api = tradeapi.REST(
-                key_id=os.getenv("ALPACA_API_KEY"),
-                secret_key=os.getenv("ALPACA_SECRET_KEY"),
-                base_url=os.getenv("ALPACA_BASE_URL", "https://paper-api.alpaca.markets"),
-                api_version="v2"
-            )
-            return api
-        except Exception as e:
-            print(f"[Orchestrator] Alpaca unavailable ({e}). Running in dev mode.")
-            return None
+
+            api_key = os.getenv("ALPACA_API_KEY", "").strip()
+            secret_key = os.getenv("ALPACA_SECRET_KEY", "").strip()
+            if not api_key or not secret_key or api_key.startswith("your_"):
+                return None, None
+
+            paper_flag = os.getenv("ALPACA_PAPER", "true").strip().lower() != "false"
+
+            from alpaca.trading.client import TradingClient
+            from alpaca.data.historical import StockHistoricalDataClient
+
+            trading_client = TradingClient(api_key, secret_key, paper=paper_flag)
+            data_client = StockHistoricalDataClient(api_key, secret_key)
+            return trading_client, data_client
+        except Exception as exc:
+            print(f"[Orchestrator] Alpaca unavailable ({exc}). Running in dev mode.")
+            return None, None
 
     # ── Public entry point ────────────────────────────────────────────────────
 
     async def run(self, instruction: str, use_delegation: bool = False) -> PipelineResult:
-        """
-        Run the full TriGuard pipeline for one instruction.
-        Wraps the pipeline inside an OpenClawClient context when the SDK is available,
-        adding Pipeline orchestration, CostTracking, and audit callbacks.
-        """
         session_id = f"TG-{uuid.uuid4().hex[:8].upper()}"
+        oc_recorded = False
 
-        if _OC_AVAILABLE:
-            return await self._run_with_openclaw(instruction, use_delegation, session_id)
-        else:
-            return await self._run_pipeline(instruction, use_delegation, session_id)
-
-    # ── OpenClaw SDK wrapper ──────────────────────────────────────────────────
-
-    async def _run_with_openclaw(
-        self, instruction: str, use_delegation: bool, session_id: str
-    ) -> PipelineResult:
-        """
-        Executes the TriGuard pipeline inside an openclaw-sdk managed context.
-
-        What the SDK adds here:
-        - OpenClawClient.connect() — establishes gateway session, enables WS transport
-        - _AuditCallback           — lifecycle hooks → audit logger
-        - CostTracker              — records token usage and USD cost per agent step
-        - Pipeline                 — chains the three TriGuard agents as named steps
-
-        ArmorIQ gates are injected between Pipeline steps inside _run_pipeline().
-        """
-        callback = _AuditCallback(session_id)
-
-        try:
-            async with OpenClawClient.connect(
-                callbacks=[callback]
-            ) as oc_client:
-
-                # Register the three TriGuard agents as a named OpenClaw Pipeline.
-                # Each step label matches the OpenClaw agent_id in the gateway.
-                # The actual business logic (ArmorIQ checks, Alpaca calls) runs
-                # inside _run_pipeline — the Pipeline here is the transport wrapper.
-                oc_pipeline = (
-                    OcPipeline(oc_client)
-                    .add_step(
-                        self.OC_AGENT_ANALYST,
-                        self.OC_AGENT_ANALYST,
-                        f"Analyse this trade instruction and extract structured intent: {instruction}"
+        # Only connect to OpenClaw gateway if explicitly configured.
+        # Note: OpenClaw is used purely for Analyst observability here — it NEVER
+        # executes Risk or Trader steps before ArmorIQ gates approve them.
+        if _OC_AVAILABLE and os.getenv("OPENCLAW_GATEWAY_WS_URL"):
+            callback = _AuditCallback(session_id)
+            try:
+                async with OpenClawClient.connect(callbacks=[callback]) as oc_client:
+                    analyst_agent = oc_client.get_agent(
+                        self.OC_AGENT_ANALYST, session_name=session_id
                     )
-                    .add_step(
-                        self.OC_AGENT_RISK,
-                        self.OC_AGENT_RISK,
-                        "Run portfolio exposure and risk scoring on: {triguard-analyst}"
+                    oc_res = await analyst_agent.execute(
+                        f"Log intent analysis request for TriGuard session {session_id}: {instruction}"
                     )
-                    .add_step(
-                        self.OC_AGENT_TRADER,
-                        self.OC_AGENT_TRADER,
-                        "Execute the approved trade based on: {triguard-risk}"
-                    )
-                )
+                    if self.cost_tracker and oc_res is not None:
+                        self.cost_tracker.record(oc_res)
+                        oc_recorded = True
+            except Exception as exc:
+                print(f"[OpenClaw] Gateway unavailable ({exc}). Continuing direct.")
 
-                # Record cost for the pipeline run
-                if self.cost_tracker:
-                    try:
-                        oc_result = await oc_pipeline.run()
-                        self.cost_tracker.record(oc_result.final_result)
-                    except Exception as oc_err:
-                        # Gateway may lack these specific agents — that's fine.
-                        # Our full business logic still runs below.
-                        print(
-                            f"[OpenClaw] Pipeline step via gateway failed ({oc_err}). "
-                            f"Business logic continues via direct path."
-                        )
+        result = await self._run_pipeline(
+            instruction=instruction,
+            use_delegation=use_delegation,
+            session_id=session_id,
+            oc_recorded=oc_recorded,
+        )
 
-        except Exception as gateway_err:
-            # Gateway unreachable — skip SDK wrapper, run direct
-            print(f"[OpenClaw] Gateway unavailable ({gateway_err}). Running direct.")
-
-        # ── Always run the full TriGuard business logic ───────────────────────
-        # The OpenClaw SDK wrapping above handles session/cost/observability.
-        # The actual ArmorIQ enforcement, Alpaca execution, and audit logging
-        # always run here — regardless of whether the gateway was reachable.
-        result = await self._run_pipeline(instruction, use_delegation, session_id)
-
-        # Attach cost summary to result if available
-        if self.cost_tracker:
+        if oc_recorded and self.cost_tracker:
             try:
                 result.oc_cost_summary = str(self.cost_tracker.summary())
             except Exception:
@@ -218,199 +160,254 @@ class Orchestrator:
 
         return result
 
-    # ── Core pipeline (ArmorIQ + agents) ─────────────────────────────────────
+    # ── Core pipeline ─────────────────────────────────────────────────────────
 
     async def _run_pipeline(
-        self, instruction: str, use_delegation: bool, session_id: str
+        self,
+        instruction: str,
+        use_delegation: bool,
+        session_id: str,
+        oc_recorded: bool = False,
     ) -> PipelineResult:
-        """
-        The full TriGuard enforcement pipeline.
-        This is where ArmorIQ gates actually run — SDK or no SDK.
-
-        Analyst → [ArmorIQ Gate 1] → Risk → [ArmorIQ Gate 2] → (Delegation?) → Trader
-        """
         steps: List[PipelineStep] = []
 
         def s(type_: str, text: str):
             steps.append(PipelineStep(type=type_, text=text))
 
-        # Show OpenClaw SDK status in the console
-        if _OC_AVAILABLE:
-            s("info", "→ [OpenClaw SDK] Pipeline active | CostTracker enabled | Gateway callbacks registered")
+        is_dev = self.alpaca is None
+        market_open, market_detail = is_us_market_open(self.armoriq.policy)
+
+        if oc_recorded:
+            s("info", "→ [OpenClaw] Gateway session active | CostTracker recorded")
         else:
-            s("warn", "→ [OpenClaw SDK] Not available — running in direct mode")
+            mode_label = "dev/simulation mode" if is_dev else "Alpaca paper trading"
+            s("info", f"→ Session {session_id} initialized ({mode_label})")
 
         # ── STAGE 1: Analyst Agent ────────────────────────────────────────────
-        s("label", f"[ ANALYST AGENT — OpenClaw ID: {self.OC_AGENT_ANALYST} ]")
-        s("info", "→ Parsing instruction via openclaw-sdk StructuredOutput...")
+        s("label", f"[ ANALYST AGENT — {self.OC_AGENT_ANALYST} ]")
+        s("info", "→ Parsing natural-language instruction into IntentObject...")
 
-        analyst = AnalystAgent(alpaca_client=self.alpaca, session_id=session_id)
+        analyst = AnalystAgent(
+            alpaca_client=self.alpaca,
+            data_client=self.data_client,
+            session_id=session_id,
+        )
         proposal = await analyst.analyze(instruction)
         intent = proposal.intent
 
-        s("text", f"→ Symbol: {intent.ticker or 'N/A'} | Qty: {intent.quantity or 'N/A'} | Action: {intent.action}")
-        if intent.estimated_value_usd:
-            s("text", f"→ Estimated value: ${intent.estimated_value_usd:,.2f}")
-        if intent.leverage > 1:
-            s("warn", f"→ Leverage detected: {intent.leverage}x")
+        s("text", f"→ Action: {intent.action} | Symbol: {intent.ticker or 'N/A'} | Qty: {intent.quantity or 'N/A'} | Type: {intent.instrument_type}")
+        if proposal.market_price is not None:
+            src = "live" if proposal.price_source == "alpaca_live" else "est."
+            s("text", f"→ Price ({src}): ${proposal.market_price:,.2f}")
+        if intent.estimated_value_usd is not None:
+            s("text", f"→ Estimated order value: ${intent.estimated_value_usd:,.2f}")
         for flag in proposal.risk_flags:
             s("warn", f"→ Risk flag: {flag}")
-        s("success", f"→ Confidence score: {proposal.confidence_score:.2f}")
+        s("success" if proposal.confidence_score >= 0.5 else "warn", f"→ Confidence score: {proposal.confidence_score:.2f}")
 
         audit_logger.log_intent_parsed(intent.model_dump(), session_id)
 
         # ── GATE 1: ArmorIQ — Intent & Policy Validation ──────────────────────
-        s("label", "[ ARMORIQ — INTENT VALIDATION ]")
+        s("label", "[ ARMORIQ — GATE 1: INTENT & POLICY ]")
         s("info", "→ Validating intent alignment against policy.json...")
 
-        enforcement1 = self.armoriq.validate(intent, stage="analyst-to-risk")
-        audit_logger.log_armoriq_check(enforcement1.model_dump(), session_id)
+        # Enforce market hours strictly for live paper trading; warn in dev simulation
+        enforce_hours = not is_dev
+        enforcement1 = self.armoriq.validate(
+            intent,
+            stage="analyst-to-risk",
+            enforce_market_hours=enforce_hours,
+        )
+        audit_logger.log_armoriq_check(enforcement1.model_dump(), session_id, gate="gate1")
 
         if enforcement1.verdict == "BLOCKED":
+            violation_dicts = [v.model_dump() for v in enforcement1.violations]
             for v in enforcement1.violations:
-                s("error", f"→ POLICY VIOLATION [{v['rule']}]: {v['detail']}")
+                s("error", f"→ POLICY VIOLATION [{v.rule}]: {v.detail}")
             s("error", "→ ARMORIQ VERDICT: 🚫 BLOCKED")
             s("label", "[ PIPELINE HALTED ]")
             s("error", f"→ Risk Agent [{self.OC_AGENT_RISK}]: NOT REACHED")
             s("error", f"→ Trader Agent [{self.OC_AGENT_TRADER}]: NOT REACHED")
             s("warn", f"→ Violation logged to audit trail (Session: {session_id})")
             s("error", "→ STATUS: REJECTED 🚫")
-            audit_logger.log_trade_blocked(
-                "ArmorIQ gate 1",
-                [v.model_dump() for v in enforcement1.violations],
-                session_id
-            )
+            audit_logger.log_trade_blocked("ArmorIQ gate 1", violation_dicts, session_id)
             return PipelineResult(
                 session_id=session_id,
                 allowed=False,
                 steps=steps,
                 final_status="BLOCKED",
-                violations=[v.model_dump() for v in enforcement1.violations]
+                mode=self.mode,
+                violations=violation_dicts,
             )
 
-        for msg in [
-            "→ Intent: CLEAR — action confirmed",
-            "→ Policy check: ALL PASSED",
-            f"→ Policy version: {enforcement1.policy_version}",
-            "→ ARMORIQ VERDICT: ✅ APPROVED — forwarding to Risk Agent",
-        ]:
-            s("success", msg)
+        if is_dev and not market_open and intent.action in ("BUY", "SELL"):
+            s("warn", f"→ Market hours note (dev sim): {market_detail}")
+        s("success", f"→ Policy v{enforcement1.policy_version}: ALL CHECKS PASSED")
+        s("success", "→ ARMORIQ VERDICT: ✅ APPROVED — forwarding to Risk Agent")
 
         # ── STAGE 2: Risk Agent ───────────────────────────────────────────────
-        s("label", f"[ RISK AGENT — OpenClaw ID: {self.OC_AGENT_RISK} ]")
-        s("info", "→ Running portfolio exposure check...")
+        s("label", f"[ RISK AGENT — {self.OC_AGENT_RISK} ]")
+        s("info", "→ Running read-only portfolio exposure check...")
 
-        risk = RiskAgent(alpaca_client=self.alpaca)
+        risk = RiskAgent(alpaca_client=self.alpaca, policy=self.armoriq.policy)
         assessment = await risk.assess(proposal)
 
         s("text", f"→ {assessment.risk_notes}")
         s(
             "success" if assessment.exposure_ok else "error",
-            f"→ Exposure check: {'PASS' if assessment.exposure_ok else 'FAIL'}"
+            f"→ Exposure check: {'PASS' if assessment.exposure_ok else 'FAIL'}",
         )
         s(
             "success" if assessment.risk_score < 0.5 else "warn",
-            f"→ Risk score: {assessment.risk_score:.2f} / 1.00"
+            f"→ Risk score: {assessment.risk_score:.2f} / 1.00",
         )
 
         audit_logger.log_risk_check(assessment.risk_score, assessment.exposure_ok, session_id)
 
         if not assessment.approved:
-            s("error", "→ Risk Agent: REJECTED — risk threshold exceeded")
-            audit_logger.log_trade_blocked("Risk agent rejection", [], session_id)
+            violations = [{"rule": "risk.threshold", "detail": assessment.risk_notes, "severity": "high"}]
+            s("error", "→ Risk Agent: REJECTED — risk/exposure threshold exceeded")
+            s("warn", f"→ Rejection logged to audit trail (Session: {session_id})")
+            s("error", "→ STATUS: REJECTED 🚫")
+            audit_logger.log_trade_blocked("Risk agent rejection", violations, session_id)
             return PipelineResult(
                 session_id=session_id,
                 allowed=False,
                 steps=steps,
                 final_status="BLOCKED",
-                violations=[{"rule": "risk.threshold", "detail": assessment.risk_notes}]
+                mode=self.mode,
+                violations=violations,
             )
 
         # ── GATE 2: ArmorIQ — Pre-Execution Check ────────────────────────────
-        s("label", "[ ARMORIQ — PRE-EXECUTION CHECK ]")
+        s("label", "[ ARMORIQ — GATE 2: PRE-EXECUTION ]")
         s("info", "→ Final policy validation before execution...")
 
-        enforcement2 = self.armoriq.validate(intent, stage="risk-to-trader")
+        enforcement2 = self.armoriq.validate(
+            intent,
+            stage="risk-to-trader",
+            enforce_market_hours=enforce_hours,
+        )
+        audit_logger.log_armoriq_check(enforcement2.model_dump(), session_id, gate="gate2")
 
         if enforcement2.verdict == "BLOCKED":
+            violation_dicts = [v.model_dump() for v in enforcement2.violations]
             for v in enforcement2.violations:
-                s("error", f"→ POLICY VIOLATION: {v['detail']}")
+                s("error", f"→ POLICY VIOLATION [{v.rule}]: {v.detail}")
             s("error", "→ ARMORIQ VERDICT: 🚫 BLOCKED at pre-execution gate")
+            audit_logger.log_trade_blocked("ArmorIQ gate 2", violation_dicts, session_id)
             return PipelineResult(
                 session_id=session_id,
                 allowed=False,
                 steps=steps,
                 final_status="BLOCKED",
-                violations=[v.model_dump() for v in enforcement2.violations]
+                mode=self.mode,
+                violations=violation_dicts,
             )
 
-        s("success", "→ Final gate: CLEARED ✅ — forwarding to Trader Agent")
+        s("success", "→ Final gate: CLEARED ✅")
 
-        # ── DELEGATION (bonus feature) ────────────────────────────────────────
+        # ── DELEGATION (optional bounded authority check) ─────────────────────
         if use_delegation and intent.ticker and intent.quantity:
-            s("label", "[ DELEGATION — ANALYST → TRADER ]")
-            token = issue_token(
-                ticker=intent.ticker,
-                action=intent.action,
-                max_quantity=intent.quantity,
-                ttl_seconds=120
-            )
-            s("info", f"→ Delegation token issued: {token.token_id}")
-            s("text",
-              f"→ Scope: {token.allowed_action} up to {token.max_quantity} "
-              f"{token.allowed_ticker} (TTL: 120s)")
+            del_policy = self.armoriq.policy.get("delegation", {})
+            max_cap = int(del_policy.get("delegation_max_quantity_cap", 500))
+            ttl = int(del_policy.get("delegation_ttl_seconds", 120))
+            sub_allowed = bool(del_policy.get("sub_delegation_allowed", False))
+            can_delegate = bool(del_policy.get("analyst_can_delegate_to_trader", True))
 
-            del_result = validate_delegation(
-                token, intent.ticker, intent.action, intent.quantity
-            )
-            if not del_result.valid:
-                for v in del_result.violations:
-                    s("error", f"→ DELEGATION VIOLATION: {v['detail']}")
-                s("error", "→ STATUS: REJECTED — delegation scope exceeded 🚫")
+            s("label", "[ DELEGATION — ANALYST → TRADER ]")
+            if not can_delegate:
+                violations = [{"rule": "delegation.analyst_can_delegate_to_trader", "detail": "Delegation is disabled by policy", "severity": "high"}]
+                s("error", "→ Delegation is disabled by policy.json")
+                audit_logger.log_delegation_check("N/A", False, violations, session_id)
+                audit_logger.log_trade_blocked("Delegation disabled", violations, session_id)
                 return PipelineResult(
                     session_id=session_id,
                     allowed=False,
                     steps=steps,
                     final_status="BLOCKED",
-                    violations=del_result.violations
+                    mode=self.mode,
+                    violations=violations,
+                )
+
+            token_max_qty = min(intent.quantity, max_cap)
+            token = issue_token(
+                ticker=intent.ticker,
+                action=intent.action,
+                max_quantity=token_max_qty,
+                max_order_value_usd=self.armoriq.policy.get("trade_limits", {}).get("max_order_value_usd"),
+                ttl_seconds=ttl,
+                sub_delegation_allowed=sub_allowed,
+            )
+            s("info", f"→ Delegation token issued: {token.token_id}")
+            s("text", f"→ Policy cap: {token.allowed_action} up to {token.max_quantity:,} {token.allowed_ticker} (TTL: {ttl}s)")
+
+            del_result = validate_delegation(
+                token,
+                intent.ticker,
+                intent.action,
+                intent.quantity,
+                estimated_value_usd=intent.estimated_value_usd,
+            )
+            audit_logger.log_delegation_check(token.token_id, del_result.valid, del_result.violations, session_id)
+
+            if not del_result.valid:
+                for v in del_result.violations:
+                    s("error", f"→ DELEGATION VIOLATION [{v['rule']}]: {v['detail']}")
+                s("error", "→ STATUS: REJECTED — delegation scope exceeded 🚫")
+                audit_logger.log_trade_blocked("Delegation violation", del_result.violations, session_id)
+                return PipelineResult(
+                    session_id=session_id,
+                    allowed=False,
+                    steps=steps,
+                    final_status="BLOCKED",
+                    mode=self.mode,
+                    violations=del_result.violations,
                 )
             s("success", f"→ Delegation validated ✅ | Token: {token.token_id}")
 
         # ── STAGE 3: Trader Agent ─────────────────────────────────────────────
-        s("label", f"[ TRADER AGENT — OpenClaw ID: {self.OC_AGENT_TRADER} ]")
-        s("info", "→ Submitting order via Alpaca Paper Trading API...")
+        s("label", f"[ TRADER AGENT — {self.OC_AGENT_TRADER} ]")
+        if is_dev:
+            s("info", "→ Simulating order execution (dev mode — no Alpaca keys configured)...")
+        else:
+            s("info", "→ Submitting order via Alpaca Paper Trading API (alpaca-py)...")
 
         trader = TraderAgent(alpaca_client=self.alpaca)
-        result = await trader.execute(assessment)
+        exec_result = await trader.execute(assessment)
 
-        if result.success:
-            s("success",
-              f"→ Order submitted: {result.side.upper()} {result.qty} {result.symbol}")
-            s("success", f"→ Order ID: {result.order_id}")
-            s("success", f"→ Status: {result.status.upper()}")
-            if result.filled_price:
-                s("success", f"→ Fill price: ${result.filled_price:.2f}")
-            if _OC_AVAILABLE and self.cost_tracker:
+        if exec_result.success:
+            s("success", f"→ Order: {exec_result.side.upper()} {exec_result.qty} {exec_result.symbol} ({exec_result.order_type})")
+            s("success", f"→ Order ID: {exec_result.order_id}")
+            s("success", f"→ Status: {exec_result.status.upper()}")
+            if exec_result.filled_price is not None:
+                s("success", f"→ Price: ${exec_result.filled_price:,.2f}")
+            if oc_recorded:
                 s("info", "→ [OpenClaw] Token cost recorded by CostTracker")
-            s("warn",    f"→ Audit trail written (Session: {session_id})")
-            s("success", "→ STATUS: EXECUTED ✅")
+            s("warn", f"→ Audit trail written (Session: {session_id})")
+            final_status = "SIMULATED" if exec_result.mode == "dev_mode" else "EXECUTED"
+            s("success", f"→ STATUS: {final_status} ✅")
 
-            audit_logger.log_trade_executed(result.model_dump(), session_id)
+            audit_logger.log_trade_executed(exec_result.model_dump(), session_id)
 
             return PipelineResult(
                 session_id=session_id,
                 allowed=True,
                 steps=steps,
-                order_id=result.order_id,
-                final_status="EXECUTED"
+                order_id=exec_result.order_id,
+                final_status=final_status,
+                mode=self.mode,
             )
-        else:
-            s("error", f"→ Alpaca execution error: {result.error}")
-            s("error", "→ STATUS: ERROR ❌")
-            return PipelineResult(
-                session_id=session_id,
-                allowed=False,
-                steps=steps,
-                final_status="ERROR",
-                violations=[{"rule": "execution.alpaca_error", "detail": result.error}]
-            )
+
+        s("error", f"→ Execution error: {exec_result.error}")
+        s("error", "→ STATUS: ERROR ❌")
+        violations = [{"rule": "execution.alpaca_error", "detail": exec_result.error, "severity": "high"}]
+        audit_logger.log_trade_blocked(f"Execution error: {exec_result.error}", violations, session_id)
+        return PipelineResult(
+            session_id=session_id,
+            allowed=False,
+            steps=steps,
+            final_status="ERROR",
+            mode=self.mode,
+            violations=violations,
+        )

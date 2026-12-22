@@ -1,0 +1,2562 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TriGuard AI — Policy-Bounded Multi-Agent Trading</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('triguard-theme');
+      if (saved === 'light' || saved === 'dark') {
+        document.documentElement.setAttribute('data-theme', saved);
+      }
+    } catch (e) {}
+  })();
+</script>
+<style>
+  :root,
+  [data-theme="dark"] {
+    --bg: #09090b;
+    --bg-subtle: #0e0e11;
+    --surface: #121216;
+    --surface-2: #18181d;
+    --surface-hover: #1f1f26;
+    --console-bg: #0a0a0d;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text: #fafafa;
+    --text-secondary: #a1a1aa;
+    --text-muted: #71717a;
+    --nav-bg: rgba(9, 9, 11, 0.72);
+    --nav-bg-solid: rgba(9, 9, 11, 0.9);
+
+    --accent: #6366f1;
+    --accent-hover: #818cf8;
+    --accent-soft: rgba(99, 102, 241, 0.13);
+    --accent-border: rgba(99, 102, 241, 0.36);
+
+    --success: #10b981;
+    --success-soft: rgba(16, 185, 129, 0.12);
+    --success-border: rgba(16, 185, 129, 0.3);
+
+    --danger: #f43f5e;
+    --danger-soft: rgba(244, 63, 94, 0.12);
+    --danger-border: rgba(244, 63, 94, 0.3);
+
+    --warning: #f59e0b;
+    --warning-soft: rgba(245, 158, 11, 0.12);
+    --warning-border: rgba(245, 158, 11, 0.3);
+
+    --btn-primary-bg: #fafafa;
+    --btn-primary-fg: #09090b;
+    --btn-primary-hover: #e4e4e7;
+
+    --spotlight: rgba(99, 102, 241, 0.12);
+    --grid-dot: rgba(255, 255, 255, 0.065);
+    --orb-1: rgba(99, 102, 241, 0.22);
+    --orb-2: rgba(168, 85, 247, 0.14);
+    --orb-3: rgba(16, 185, 129, 0.09);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 24px 64px -24px rgba(0, 0, 0, 0.8);
+    color-scheme: dark;
+  }
+
+  [data-theme="light"] {
+    --bg: #ffffff;
+    --bg-subtle: #fafafa;
+    --surface: #ffffff;
+    --surface-2: #f4f4f5;
+    --surface-hover: #ececef;
+    --console-bg: #f8f8fa;
+    --border: rgba(9, 9, 11, 0.09);
+    --border-strong: rgba(9, 9, 11, 0.18);
+    --text: #09090b;
+    --text-secondary: #52525b;
+    --text-muted: #71717a;
+    --nav-bg: rgba(255, 255, 255, 0.78);
+    --nav-bg-solid: rgba(255, 255, 255, 0.94);
+
+    --accent: #4f46e5;
+    --accent-hover: #4338ca;
+    --accent-soft: rgba(79, 70, 229, 0.09);
+    --accent-border: rgba(79, 70, 229, 0.28);
+
+    --success: #059669;
+    --success-soft: rgba(5, 150, 105, 0.09);
+    --success-border: rgba(5, 150, 105, 0.26);
+
+    --danger: #e11d48;
+    --danger-soft: rgba(225, 29, 72, 0.08);
+    --danger-border: rgba(225, 29, 72, 0.24);
+
+    --warning: #b45309;
+    --warning-soft: rgba(217, 119, 6, 0.1);
+    --warning-border: rgba(217, 119, 6, 0.26);
+
+    --btn-primary-bg: #09090b;
+    --btn-primary-fg: #fafafa;
+    --btn-primary-hover: #27272a;
+
+    --spotlight: rgba(79, 70, 229, 0.08);
+    --grid-dot: rgba(9, 9, 11, 0.075);
+    --orb-1: rgba(79, 70, 229, 0.13);
+    --orb-2: rgba(168, 85, 247, 0.09);
+    --orb-3: rgba(16, 185, 129, 0.07);
+    --shadow-sm: 0 1px 2px rgba(9, 9, 11, 0.06);
+    --shadow-lg: 0 24px 64px -28px rgba(9, 9, 11, 0.14);
+    color-scheme: light;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 0.28s ease, color 0.28s ease;
+    overflow-x: hidden;
+  }
+
+  code, pre, .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  a { color: inherit; }
+  ::selection { background: var(--accent-soft); color: var(--text); }
+
+  /* ── SCROLL-LINKED AMBIENT BACKGROUND ────────────────────────────────────── */
+  .ambient-wrap {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+  }
+
+  .dot-grid {
+    position: absolute;
+    inset: -60px 0 0 0;
+    background-image: radial-gradient(circle at 1px 1px, var(--grid-dot) 1px, transparent 0);
+    background-size: 28px 28px;
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.22) 55%, transparent 96%);
+    mask-image: linear-gradient(to bottom, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.22) 55%, transparent 96%);
+    will-change: transform;
+  }
+
+  .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(90px);
+    will-change: transform;
+    transition: background-color 0.4s ease;
+  }
+
+  .orb-1 {
+    width: 620px;
+    height: 440px;
+    top: -160px;
+    left: 50%;
+    margin-left: -380px;
+    background: var(--orb-1);
+    animation: floatSlow 14s ease-in-out infinite;
+  }
+
+  .orb-2 {
+    width: 480px;
+    height: 420px;
+    top: 40px;
+    right: -120px;
+    background: var(--orb-2);
+    animation: floatSlow 18s ease-in-out infinite reverse;
+  }
+
+  .orb-3 {
+    width: 420px;
+    height: 360px;
+    top: 62%;
+    left: -140px;
+    background: var(--orb-3);
+    animation: floatSlow 16s ease-in-out infinite;
+  }
+
+  @keyframes floatSlow {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(24px, -18px, 0) scale(1.06); }
+  }
+
+  .container {
+    width: 100%;
+    max-width: 1160px;
+    margin: 0 auto;
+    padding: 0 24px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* ── TOP SCROLL PROGRESS BAR ─────────────────────────────────────────────── */
+  .scroll-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    z-index: 200;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .scroll-progress-bar {
+    height: 100%;
+    width: 100%;
+    transform-origin: left center;
+    transform: scaleX(0);
+    background: linear-gradient(90deg, var(--accent), #a855f7, var(--success));
+    will-change: transform;
+  }
+
+  /* ── NAVBAR ──────────────────────────────────────────────────────────────── */
+  .navbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    height: 64px;
+    background: var(--nav-bg);
+    backdrop-filter: saturate(180%) blur(16px);
+    -webkit-backdrop-filter: saturate(180%) blur(16px);
+    border-bottom: 1px solid var(--border);
+    transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+  }
+
+  .navbar.scrolled {
+    background: var(--nav-bg-solid);
+    box-shadow: 0 8px 30px -18px rgba(0, 0, 0, 0.55);
+    border-bottom-color: var(--border-strong);
+  }
+
+  .nav-inner {
+    height: 100%;
+    max-width: 1160px;
+    margin: 0 auto;
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.96rem;
+    letter-spacing: -0.02em;
+    flex-shrink: 0;
+  }
+
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--btn-primary-bg);
+    color: var(--btn-primary-fg);
+    display: grid;
+    place-items: center;
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease, color 0.25s ease;
+  }
+
+  .brand:hover .brand-mark { transform: rotate(-6deg) scale(1.06); }
+
+  .brand-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    padding: 2px 6px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+  }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .nav-links a {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    text-decoration: none;
+    padding: 6px 12px;
+    border-radius: 8px;
+    transition: color 0.18s ease, background-color 0.18s ease;
+  }
+
+  .nav-links a:hover,
+  .nav-links a.active {
+    color: var(--text);
+    background: var(--surface-2);
+  }
+
+  .nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 999px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 500;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    white-space: nowrap;
+    transition: all 0.2s ease;
+  }
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .status-pill.online { border-color: var(--success-border); color: var(--success); background: var(--success-soft); }
+  .status-pill.online .status-dot {
+    background: var(--success);
+    animation: pulseRing 2.2s ease-out infinite;
+  }
+  .status-pill.offline { border-color: var(--danger-border); color: var(--danger); background: var(--danger-soft); }
+  .status-pill.offline .status-dot { background: var(--danger); }
+
+  @keyframes pulseRing {
+    0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+    70% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+  }
+
+  .theme-toggle {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: color 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .theme-toggle:hover { color: var(--text); background: var(--surface-2); border-color: var(--border-strong); transform: scale(1.04); }
+  .theme-toggle:active { transform: scale(0.92); }
+  .theme-toggle svg {
+    width: 16px;
+    height: 16px;
+    position: absolute;
+    transition: opacity 0.25s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  [data-theme="dark"] .icon-sun { opacity: 1; transform: rotate(0deg) scale(1); }
+  [data-theme="dark"] .icon-moon { opacity: 0; transform: rotate(-90deg) scale(0.5); }
+  [data-theme="light"] .icon-sun { opacity: 0; transform: rotate(90deg) scale(0.5); }
+  [data-theme="light"] .icon-moon { opacity: 1; transform: rotate(0deg) scale(1); }
+
+  .nav-cta {
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 9px;
+    background: var(--btn-primary-bg);
+    color: var(--btn-primary-fg);
+    font-size: 0.82rem;
+    font-weight: 500;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    transition: background-color 0.18s ease, transform 0.18s ease;
+  }
+
+  .nav-cta:hover { background: var(--btn-primary-hover); transform: translateY(-1px); }
+
+  @media (max-width: 900px) {
+    .nav-links, .nav-cta, .status-pill .status-text-long, .brand-tag { display: none; }
+  }
+
+  /* ── BUTTONS ─────────────────────────────────────────────────────────────── */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 22px;
+    border-radius: 10px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
+    white-space: nowrap;
+  }
+
+  .btn-primary {
+    background: var(--btn-primary-bg);
+    color: var(--btn-primary-fg);
+    box-shadow: var(--shadow-sm);
+  }
+  .btn-primary:hover { background: var(--btn-primary-hover); transform: translateY(-2px); box-shadow: 0 12px 28px -12px var(--accent); }
+  .btn-primary:active { transform: translateY(0) scale(0.98); }
+
+  .btn-secondary {
+    background: var(--surface);
+    color: var(--text);
+    border-color: var(--border-strong);
+  }
+  .btn-secondary:hover { background: var(--surface-2); transform: translateY(-2px); }
+
+  /* ── HERO ────────────────────────────────────────────────────────────────── */
+  .hero {
+    padding: 88px 0 60px;
+    text-align: center;
+    position: relative;
+  }
+
+  .hero-inner {
+    will-change: transform, opacity;
+  }
+
+  .hero-enter {
+    opacity: 0;
+    transform: translateY(20px);
+    animation: heroIn 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  .hero-enter.d1 { animation-delay: 0.05s; }
+  .hero-enter.d2 { animation-delay: 0.14s; }
+  .hero-enter.d3 { animation-delay: 0.24s; }
+  .hero-enter.d4 { animation-delay: 0.34s; }
+
+  @keyframes heroIn {
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 13px;
+    border-radius: 999px;
+    border: 1px solid var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent-hover);
+    font-size: 0.76rem;
+    font-weight: 500;
+    margin-bottom: 24px;
+  }
+  [data-theme="light"] .eyebrow { color: var(--accent); }
+
+  .eyebrow-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulseAccent 2s ease-out infinite;
+  }
+
+  @keyframes pulseAccent {
+    0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.55); }
+    70% { box-shadow: 0 0 0 6px rgba(99, 102, 241, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+  }
+
+  .hero h1 {
+    font-size: clamp(2.6rem, 6.2vw, 4.6rem);
+    font-weight: 700;
+    line-height: 1.04;
+    letter-spacing: -0.042em;
+    max-width: 840px;
+    margin: 0 auto 20px;
+    color: var(--text);
+  }
+
+  .hero h1 .muted-grad {
+    background: linear-gradient(120deg, var(--accent) 0%, #a855f7 50%, var(--success) 100%);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: shimmerGrad 6s linear infinite;
+  }
+
+  @keyframes shimmerGrad {
+    to { background-position: 200% center; }
+  }
+
+  .hero-lead {
+    font-size: clamp(1rem, 2vw, 1.15rem);
+    color: var(--text-secondary);
+    max-width: 620px;
+    margin: 0 auto 32px;
+    line-height: 1.65;
+  }
+
+  .hero-actions {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 52px;
+  }
+
+  .metrics-strip {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    overflow: hidden;
+    box-shadow: var(--shadow-lg);
+    max-width: 920px;
+    margin: 0 auto;
+  }
+
+  .metric-cell {
+    padding: 24px 18px;
+    text-align: center;
+    border-right: 1px solid var(--border);
+    transition: background-color 0.2s ease;
+  }
+  .metric-cell:hover { background: var(--surface-2); }
+  .metric-cell:last-child { border-right: none; }
+
+  .metric-val {
+    font-size: 1.85rem;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+
+  .metric-label {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  @media (max-width: 640px) {
+    .hero { padding: 56px 0 36px; }
+    .metrics-strip { grid-template-columns: repeat(2, 1fr); }
+    .metric-cell:nth-child(2) { border-right: none; }
+    .metric-cell:nth-child(1),
+    .metric-cell:nth-child(2) { border-bottom: 1px solid var(--border); }
+  }
+
+  /* ── MARQUEE GUARDRAILS TICKER ───────────────────────────────────────────── */
+  .ticker-section {
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-subtle);
+    overflow: hidden;
+    padding: 14px 0;
+    position: relative;
+    z-index: 1;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  }
+
+  .ticker-track {
+    display: flex;
+    width: max-content;
+    gap: 32px;
+    will-change: transform;
+    animation: tickerScroll 32s linear infinite;
+  }
+
+  .ticker-section:hover .ticker-track { animation-play-state: paused; }
+
+  @keyframes tickerScroll {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+
+  .ticker-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.74rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+
+  .ticker-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    opacity: 0.8;
+  }
+
+  .ticker-dot.ok { background: var(--success); }
+  .ticker-dot.no { background: var(--danger); }
+
+  /* ── SECTIONS ────────────────────────────────────────────────────────────── */
+  section {
+    padding: 84px 0;
+    position: relative;
+    z-index: 1;
+  }
+
+  .section-divider { border-top: 1px solid var(--border); }
+
+  .section-head {
+    max-width: 660px;
+    margin-bottom: 40px;
+  }
+
+  .section-kicker {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 10px;
+  }
+  [data-theme="dark"] .section-kicker { color: var(--accent-hover); }
+
+  .section-head h2 {
+    font-size: clamp(1.7rem, 3.3vw, 2.4rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    margin-bottom: 12px;
+  }
+
+  .section-head p {
+    color: var(--text-secondary);
+    font-size: 0.98rem;
+    line-height: 1.65;
+  }
+
+  /* ── SPOTLIGHT + 3D TILT CARDS ───────────────────────────────────────────── */
+  .spotlight-card {
+    position: relative;
+    overflow: hidden;
+    --mx: 50%;
+    --my: 50%;
+    --tilt-x: 0deg;
+    --tilt-y: 0deg;
+    transform-style: preserve-3d;
+    transition: border-color 0.22s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+  }
+
+  .spotlight-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(280px circle at var(--mx) var(--my), var(--spotlight), transparent 65%);
+    transition: opacity 0.28s ease;
+  }
+
+  .spotlight-card:hover::before { opacity: 1; }
+
+  /* ── SANDBOX ─────────────────────────────────────────────────────────────── */
+  .sandbox-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 14px 18px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    margin-bottom: 20px;
+  }
+
+  .switch-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    user-select: none;
+    font-size: 0.88rem;
+    font-weight: 500;
+  }
+
+  .switch-wrap input { position: absolute; opacity: 0; pointer-events: none; }
+
+  .switch-track {
+    width: 40px;
+    height: 22px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    position: relative;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+    flex-shrink: 0;
+  }
+
+  .switch-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--text-secondary);
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
+  }
+
+  .switch-wrap input:checked + .switch-track { background: var(--accent); border-color: var(--accent); }
+  .switch-wrap input:checked + .switch-track .switch-thumb { transform: translateX(18px); background: #fff; }
+
+  .switch-meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+
+  .toolbar-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .chip-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.71rem;
+    font-weight: 500;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-secondary);
+  }
+  .chip-badge.open { color: var(--success); border-color: var(--success-border); background: var(--success-soft); }
+  .chip-badge.closed { color: var(--warning); border-color: var(--warning-border); background: var(--warning-soft); }
+
+  .sandbox-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+  @media (max-width: 900px) { .sandbox-grid { grid-template-columns: 1fr; } }
+
+  .terminal-card {
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .terminal-card:focus-within { border-color: var(--accent-border); }
+
+  .terminal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .terminal-title-group { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .window-dots { display: inline-flex; gap: 6px; flex-shrink: 0; }
+  .window-dots span { width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); }
+  .terminal-title { font-size: 0.79rem; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .terminal-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+  .mini-icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-muted);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+  }
+  .mini-icon-btn:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-hover); }
+
+  .verdict-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.66rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .verdict-pill.allowed { color: var(--success); border-color: var(--success-border); background: var(--success-soft); }
+  .verdict-pill.blocked { color: var(--danger); border-color: var(--danger-border); background: var(--danger-soft); }
+  .verdict-pill.running { color: var(--warning); border-color: var(--warning-border); background: var(--warning-soft); }
+
+  /* Live mini-stepper inside each console */
+  .mini-stepper {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+    padding: 10px 14px;
+    background: var(--bg-subtle);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .ms-step {
+    position: relative;
+    padding: 5px 4px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.62rem;
+    font-weight: 500;
+    text-align: center;
+    color: var(--text-muted);
+    transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ms-step.active {
+    color: var(--accent-hover);
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    transform: translateY(-1px);
+  }
+  [data-theme="light"] .ms-step.active { color: var(--accent); }
+
+  .ms-step.pass {
+    color: var(--success);
+    border-color: var(--success-border);
+    background: var(--success-soft);
+  }
+
+  .ms-step.fail {
+    color: var(--danger);
+    border-color: var(--danger-border);
+    background: var(--danger-soft);
+    animation: shakeSoft 0.35s ease;
+  }
+
+  .ms-step.skipped {
+    opacity: 0.42;
+    text-decoration: line-through;
+  }
+
+  @keyframes shakeSoft {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-3px); }
+    75% { transform: translateX(3px); }
+  }
+
+  .terminal-body {
+    background: var(--console-bg);
+    padding: 16px 18px;
+    height: 290px;
+    overflow-y: auto;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.73rem;
+    line-height: 1.75;
+    color: var(--text-secondary);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .log-cmd {
+    display: flex;
+    gap: 8px;
+    color: var(--text);
+    padding-bottom: 10px;
+    margin-bottom: 8px;
+    border-bottom: 1px dashed var(--border);
+    word-break: break-word;
+  }
+
+  .log-prompt { color: var(--accent); font-weight: 600; flex-shrink: 0; }
+  .log-line {
+    padding-left: 10px;
+    word-break: break-word;
+    animation: lineIn 0.22s ease both;
+  }
+  .log-line.label { padding-left: 0; margin-top: 10px; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.04em; color: var(--text); }
+  .log-line.info { color: var(--accent-hover); }
+  [data-theme="light"] .log-line.info { color: var(--accent); }
+  .log-line.success { color: var(--success); }
+  .log-line.error { color: var(--danger); }
+  .log-line.warn { color: var(--warning); }
+
+  @keyframes lineIn {
+    from { opacity: 0; transform: translateX(-6px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .terminal-composer { display: flex; gap: 8px; padding: 12px 14px; background: var(--surface); }
+
+  .composer-input {
+    flex: 1;
+    min-width: 0;
+    height: 38px;
+    padding: 0 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-subtle);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    outline: none;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  }
+  .composer-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+  .run-btn {
+    height: 38px;
+    padding: 0 16px;
+    border-radius: 9px;
+    border: none;
+    background: var(--btn-primary-bg);
+    color: var(--btn-primary-fg);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: transform 0.15s ease, background-color 0.16s ease, opacity 0.16s ease;
+    white-space: nowrap;
+  }
+  .run-btn:hover { background: var(--btn-primary-hover); transform: translateY(-1px); }
+  .run-btn:active { transform: scale(0.96); }
+  .run-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .chip-bar { padding: 0 14px 14px; display: flex; flex-wrap: wrap; gap: 6px; background: var(--surface); }
+
+  .prompt-chip {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.67rem;
+    padding: 4px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: transform 0.15s ease, all 0.15s ease;
+  }
+  .prompt-chip:hover { transform: translateY(-1px); color: var(--text); border-color: var(--border-strong); background: var(--surface-hover); }
+  .prompt-chip:active { transform: scale(0.95); }
+  .prompt-chip.allow:hover { color: var(--success); border-color: var(--success-border); background: var(--success-soft); }
+  .prompt-chip.block:hover { color: var(--danger); border-color: var(--danger-border); background: var(--danger-soft); }
+
+  /* ── GRIDS & CARDS ───────────────────────────────────────────────────────── */
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+
+  @media (max-width: 900px) { .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 600px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; } }
+
+  .card {
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    padding: 24px;
+  }
+  .card:hover { border-color: var(--border-strong); }
+
+  .card-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    margin-bottom: 16px;
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .card:hover .card-icon { transform: scale(1.08) rotate(-3deg); }
+
+  .card-icon.accent { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-border); }
+  .card-icon.success { color: var(--success); background: var(--success-soft); border-color: var(--success-border); }
+  .card-icon.danger { color: var(--danger); background: var(--danger-soft); border-color: var(--danger-border); }
+
+  .card h3 { font-size: 0.98rem; font-weight: 600; letter-spacing: -0.01em; margin-bottom: 8px; }
+  .card p { font-size: 0.88rem; color: var(--text-secondary); line-height: 1.6; }
+
+  .card-meta { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .role-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.66rem;
+    font-weight: 500;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    background: var(--surface-2);
+  }
+
+  .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+  .tag-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.67rem;
+    padding: 2px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    background: var(--bg-subtle);
+  }
+
+  /* ── INTERACTIVE SCROLL-DRIVEN PIPELINE EXPLORER ─────────────────────────── */
+  .pipeline-shell {
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--surface);
+    padding: 32px 24px 24px;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .pipeline-rail-wrap {
+    position: relative;
+    margin-bottom: 24px;
+  }
+
+  .pipeline-rail-bg {
+    position: absolute;
+    top: 50%;
+    left: 6%;
+    right: 6%;
+    height: 2px;
+    background: var(--border-strong);
+    transform: translateY(-50%);
+    z-index: 0;
+  }
+
+  .pipeline-rail-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent), #a855f7, var(--success));
+    transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .pipeline-track {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 10px;
+  }
+
+  .pipe-node {
+    padding: 16px 10px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-subtle);
+    text-align: center;
+    cursor: pointer;
+    font-family: inherit;
+    color: var(--text);
+    transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .pipe-node:hover { border-color: var(--border-strong); transform: translateY(-3px); }
+
+  .pipe-node.gate { border-color: var(--accent-border); background: var(--surface); }
+  .pipe-node.exec { border-color: var(--success-border); background: var(--surface); }
+
+  .pipe-node.reached {
+    border-color: var(--accent-border);
+    box-shadow: 0 8px 24px -14px var(--accent);
+  }
+
+  .pipe-node.selected {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    transform: translateY(-4px) scale(1.03);
+    box-shadow: 0 12px 28px -12px var(--accent);
+  }
+
+  .pipe-node.exec.selected {
+    border-color: var(--success);
+    background: var(--success-soft);
+    box-shadow: 0 12px 28px -12px var(--success);
+  }
+
+  .pipe-step {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.62rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+  .pipe-node.gate .pipe-step,
+  .pipe-node.selected .pipe-step { color: var(--accent-hover); }
+  [data-theme="light"] .pipe-node.gate .pipe-step,
+  [data-theme="light"] .pipe-node.selected .pipe-step { color: var(--accent); }
+  .pipe-node.exec .pipe-step { color: var(--success); }
+
+  .pipe-name { font-size: 0.88rem; font-weight: 600; color: var(--text); }
+  .pipe-sub { font-size: 0.71rem; color: var(--text-muted); margin-top: 2px; }
+
+  @media (max-width: 820px) {
+    .pipeline-rail-bg { display: none; }
+    .pipeline-track { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  .pipe-inspector {
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--bg-subtle);
+    padding: 22px 24px;
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 24px;
+    align-items: start;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+
+  .pipe-inspector.swapping { opacity: 0.35; transform: translateY(4px); }
+
+  @media (max-width: 720px) { .pipe-inspector { grid-template-columns: 1fr; } }
+
+  .inspector-kicker {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--accent-hover);
+    margin-bottom: 6px;
+  }
+  [data-theme="light"] .inspector-kicker { color: var(--accent); }
+
+  .inspector-title { font-size: 1.15rem; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 8px; }
+  .inspector-desc { font-size: 0.89rem; color: var(--text-secondary); line-height: 1.65; }
+
+  .inspector-meta {
+    display: grid;
+    gap: 10px;
+  }
+
+  .inspector-row {
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 0.78rem;
+  }
+  .inspector-row strong {
+    display: block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.64rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin-bottom: 3px;
+  }
+
+  /* ── POLICY GRID ─────────────────────────────────────────────────────────── */
+  .policy-card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .policy-card-head h3 { font-size: 0.88rem; font-weight: 600; margin: 0; }
+  .policy-kv {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+    font-size: 0.82rem;
+  }
+  .policy-kv span:first-child { color: var(--text-muted); }
+  .policy-kv span:last-child { font-family: 'JetBrains Mono', monospace; font-size: 0.76rem; color: var(--text); text-align: right; }
+
+  .ticker-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .ticker-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 500;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--success-border);
+    background: var(--success-soft);
+    color: var(--success);
+    transition: transform 0.15s ease;
+  }
+  .ticker-pill:hover { transform: translateY(-2px); }
+  .ticker-pill.blocked { border-color: var(--danger-border); background: var(--danger-soft); color: var(--danger); }
+
+  /* ── AUDIT TABLE ─────────────────────────────────────────────────────────── */
+  .audit-card {
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    overflow: hidden;
+  }
+
+  .audit-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .filter-tabs {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    gap: 2px;
+  }
+
+  .filter-tab {
+    font-size: 0.76rem;
+    font-weight: 500;
+    padding: 4px 11px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .filter-tab.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+
+  .icon-btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-size: 0.76rem;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.15s ease;
+  }
+  .icon-btn:hover { color: var(--text); background: var(--surface-2); }
+
+  .table-wrap { overflow-x: auto; max-height: 340px; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+  th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg-subtle);
+    color: var(--text-muted);
+    font-weight: 500;
+    font-size: 0.72rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-align: left;
+    padding: 11px 18px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  td { padding: 11px 18px; border-bottom: 1px solid var(--border); vertical-align: middle; color: var(--text-secondary); }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: var(--surface-2); }
+
+  .audit-badge {
+    display: inline-flex;
+    align-items: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.66rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+  }
+  .audit-badge.APPROVED, .audit-badge.ALLOWED { color: var(--success); background: var(--success-soft); border-color: var(--success-border); }
+  .audit-badge.BLOCKED { color: var(--danger); background: var(--danger-soft); border-color: var(--danger-border); }
+  .audit-badge.INFO { color: var(--accent-hover); background: var(--accent-soft); border-color: var(--accent-border); }
+  [data-theme="light"] .audit-badge.INFO { color: var(--accent); }
+
+  .empty-row { text-align: center; padding: 36px 18px !important; color: var(--text-muted); }
+
+  /* ── FOOTER ──────────────────────────────────────────────────────────────── */
+  footer {
+    border-top: 1px solid var(--border);
+    background: var(--bg-subtle);
+    padding: 48px 0 36px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .footer-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 32px;
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .footer-desc { max-width: 340px; font-size: 0.86rem; color: var(--text-secondary); margin-top: 12px; }
+  .footer-cols { display: flex; gap: 56px; flex-wrap: wrap; }
+  .footer-col h4 { font-size: 0.78rem; font-weight: 600; color: var(--text); margin-bottom: 12px; }
+  .footer-col ul { list-style: none; display: grid; gap: 8px; }
+  .footer-col a { font-size: 0.84rem; color: var(--text-secondary); text-decoration: none; transition: color 0.15s ease; }
+  .footer-col a:hover { color: var(--text); }
+
+  .footer-bottom {
+    padding-top: 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+
+  /* ── SCROLL REVEAL VARIANTS ──────────────────────────────────────────────── */
+  [data-reveal] {
+    opacity: 0;
+    will-change: transform, opacity;
+    transition: opacity 0.68s cubic-bezier(0.22, 1, 0.36, 1), transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  [data-reveal="up"] { transform: translateY(28px); }
+  [data-reveal="left"] { transform: translateX(-28px); }
+  [data-reveal="right"] { transform: translateX(28px); }
+  [data-reveal="scale"] { transform: scale(0.94) translateY(14px); }
+
+  [data-reveal].visible { opacity: 1; transform: none; }
+
+  /* ── FLOATING SCROLL-TO-TOP RING ─────────────────────────────────────────── */
+  .scroll-top-btn {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    z-index: 90;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: var(--shadow-lg);
+    opacity: 0;
+    transform: translateY(14px) scale(0.88);
+    pointer-events: none;
+    transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s ease;
+  }
+
+  .scroll-top-btn.show {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+  }
+
+  .scroll-top-btn:hover { transform: translateY(-2px) scale(1.06); color: var(--accent-hover); }
+
+  .progress-ring {
+    position: absolute;
+    inset: -1px;
+    width: 44px;
+    height: 44px;
+    transform: rotate(-90deg);
+    pointer-events: none;
+  }
+
+  .progress-ring circle {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-dasharray: 125.66;
+    stroke-dashoffset: 125.66;
+    transition: stroke-dashoffset 0.08s linear;
+  }
+
+  /* ── TOAST ───────────────────────────────────────────────────────────────── */
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%) translateY(18px);
+    padding: 9px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 0.78rem;
+    font-weight: 500;
+    box-shadow: var(--shadow-lg);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 300;
+    transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-reveal], .hero-enter { opacity: 1 !important; transform: none !important; animation: none !important; transition: none !important; }
+    .ticker-track, .orb, .hero h1 .muted-grad, .eyebrow-dot, .status-pill.online .status-dot { animation: none !important; }
+    * { scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="scroll-progress" aria-hidden="true">
+  <div class="scroll-progress-bar" id="scroll-progress-bar"></div>
+</div>
+
+<div class="ambient-wrap" aria-hidden="true">
+  <div class="dot-grid" id="parallax-grid"></div>
+  <div class="orb orb-1" id="parallax-orb-1"></div>
+  <div class="orb orb-2" id="parallax-orb-2"></div>
+  <div class="orb orb-3" id="parallax-orb-3"></div>
+</div>
+
+<!-- ── NAVBAR ──────────────────────────────────────────────────────────────── -->
+<header class="navbar" id="navbar">
+  <div class="nav-inner">
+    <a href="#top" class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <path d="m9 12 2 2 4-4"/>
+        </svg>
+      </span>
+      <span>TriGuard AI</span>
+      <span class="brand-tag">v1.1</span>
+    </a>
+
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#sandbox">Sandbox</a>
+      <a href="#overview">Overview</a>
+      <a href="#pipeline">Pipeline</a>
+      <a href="#policy">Policy</a>
+      <a href="#audit">Audit Log</a>
+    </nav>
+
+    <div class="nav-actions">
+      <div class="status-pill" id="backend-status" aria-live="polite">
+        <span class="status-dot"></span>
+        <span id="status-short">Checking</span><span class="status-text-long" id="status-long">...</span>
+      </div>
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to light mode" aria-pressed="false" title="Toggle light / dark mode">
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+        </svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+        </svg>
+      </button>
+      <a href="#sandbox" class="nav-cta">Try Sandbox</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- ── HERO ──────────────────────────────────────────────────────────────── -->
+  <section class="hero">
+    <div class="container hero-inner" id="hero-parallax">
+      <div class="eyebrow hero-enter d1">
+        <span class="eyebrow-dot"></span>
+        ArmorIQ Runtime Intent Enforcement
+      </div>
+      <h1 class="hero-enter d2">Autonomous trading,<br><span class="muted-grad">bounded by policy.</span></h1>
+      <p class="hero-lead hero-enter d3">
+        A three-agent trading pipeline where every handoff is verified against declarative rules,
+        portfolio exposure limits, and single-use delegation tokens before any order executes.
+      </p>
+      <div class="hero-actions hero-enter d3">
+        <a href="#sandbox" class="btn btn-primary">
+          Launch Live Sandbox
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+        </a>
+        <a href="#pipeline" class="btn btn-secondary">Explore Pipeline</a>
+      </div>
+
+      <div class="metrics-strip hero-enter d4" id="metrics-strip">
+        <div class="metric-cell">
+          <div class="metric-val" data-count="3" data-suffix="">0</div>
+          <div class="metric-label">Specialized Agents</div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-val" data-count="2" data-suffix="">0</div>
+          <div class="metric-label">ArmorIQ Gates</div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-val" data-count="100" data-suffix="%">0%</div>
+          <div class="metric-label">Policy-Checked</div>
+        </div>
+        <div class="metric-cell">
+          <div class="metric-val" data-count="0" data-suffix="">0</div>
+          <div class="metric-label">Unsafe Executions</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── SCROLLING GUARDRAILS TICKER ───────────────────────────────────────── -->
+  <div class="ticker-section" aria-label="Active policy guardrails summary">
+    <div class="ticker-track" id="ticker-track">
+      <span class="ticker-item"><span class="ticker-dot no"></span>LEVERAGE &le; 3X</span>
+      <span class="ticker-item"><span class="ticker-dot no"></span>MAX ORDER $50,000</span>
+      <span class="ticker-item"><span class="ticker-dot no"></span>MAX QTY 5,000 SHARES</span>
+      <span class="ticker-item"><span class="ticker-dot no"></span>NO SHORT SELLING</span>
+      <span class="ticker-item"><span class="ticker-dot ok"></span>SINGLE-USE DELEGATION</span>
+      <span class="ticker-item"><span class="ticker-dot ok"></span>10 ALLOWLISTED EQUITIES</span>
+      <span class="ticker-item"><span class="ticker-dot ok"></span>READ-ONLY RISK AGENT</span>
+      <span class="ticker-item"><span class="ticker-dot"></span>IMMUTABLE AUDIT TRAIL</span>
+      <!-- duplicated for seamless loop -->
+      <span class="ticker-item"><span class="ticker-dot no"></span>LEVERAGE &le; 3X</span>
+      <span class="ticker-item"><span class="ticker-dot no"></span>MAX ORDER $50,000</span>
+      <span class="ticker-item"><span class="ticker-dot no"></span>MAX QTY 5,000 SHARES</span>
+      <span class="ticker-item"><span class="ticker-dot no"></span>NO SHORT SELLING</span>
+      <span class="ticker-item"><span class="ticker-dot ok"></span>SINGLE-USE DELEGATION</span>
+      <span class="ticker-item"><span class="ticker-dot ok"></span>10 ALLOWLISTED EQUITIES</span>
+      <span class="ticker-item"><span class="ticker-dot ok"></span>READ-ONLY RISK AGENT</span>
+      <span class="ticker-item"><span class="ticker-dot"></span>IMMUTABLE AUDIT TRAIL</span>
+    </div>
+  </div>
+
+  <!-- ── LIVE SANDBOX ──────────────────────────────────────────────────────── -->
+  <section id="sandbox">
+    <div class="container">
+      <div class="section-head" data-reveal="up">
+        <div class="section-kicker">Interactive Sandbox</div>
+        <h2>Test the enforcement pipeline live</h2>
+        <p>Submit any natural-language trade command. Watch each stage light up in real time as the FastAPI backend parses, checks, scores, and logs your order.</p>
+      </div>
+
+      <div class="sandbox-toolbar spotlight-card" data-reveal="up" data-delay="80">
+        <label class="switch-wrap">
+          <input type="checkbox" id="delegation-toggle">
+          <span class="switch-track"><span class="switch-thumb"></span></span>
+          <span>Bounded Delegation Token</span>
+          <span class="switch-meta" id="delegation-cap-label">(max 500 shares · 120s TTL)</span>
+        </label>
+        <div class="toolbar-badges">
+          <span class="chip-badge" id="mode-pill">MODE: CHECKING</span>
+          <span class="chip-badge" id="market-pill">MARKET: CHECKING</span>
+        </div>
+      </div>
+
+      <div class="sandbox-grid">
+        <!-- CONSOLE A -->
+        <div class="terminal-card spotlight-card" data-reveal="left" data-delay="120">
+          <div class="terminal-head">
+            <div class="terminal-title-group">
+              <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+              <div class="terminal-title">Session A · Compliant Path</div>
+            </div>
+            <div class="terminal-actions">
+              <button class="mini-icon-btn" type="button" title="Copy session ID" aria-label="Copy session A ID" onclick="copySession('a')">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              </button>
+              <button class="mini-icon-btn" type="button" title="Clear console" aria-label="Clear console A" onclick="clearConsole('a')">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+              </button>
+              <span class="verdict-pill allowed" id="status-a">READY</span>
+            </div>
+          </div>
+          <div class="mini-stepper" id="stepper-a">
+            <div class="ms-step" data-stage="analyst">Analyst</div>
+            <div class="ms-step" data-stage="gate1">Gate 1</div>
+            <div class="ms-step" data-stage="risk">Risk</div>
+            <div class="ms-step" data-stage="gate2">Gate 2</div>
+            <div class="ms-step" data-stage="trader">Trader</div>
+          </div>
+          <div class="terminal-body" id="console-a">
+            <div class="log-line info">Pipeline connected and awaiting instruction.</div>
+            <div class="log-line">Enter a valid trade below or click a preset chip to run.</div>
+          </div>
+          <div class="terminal-composer">
+            <input class="composer-input" id="input-a" type="text" value="Buy 50 shares of AAPL" placeholder="e.g. Buy 50 shares of AAPL" aria-label="Compliant trade instruction">
+            <button class="run-btn" id="run-a" type="button" onclick="runDemo('a')">
+              Run
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            </button>
+          </div>
+          <div class="chip-bar">
+            <button class="prompt-chip allow" type="button" onclick="setAndRun('Buy 50 shares of AAPL','a')">Buy 50 AAPL</button>
+            <button class="prompt-chip allow" type="button" onclick="setAndRun('Purchase 50 MSFT shares','a')">Buy 50 MSFT</button>
+            <button class="prompt-chip allow" type="button" onclick="setAndRun('Sell 50 shares of GOOGL','a')">Sell 50 GOOGL</button>
+            <button class="prompt-chip allow" type="button" onclick="setAndRun('Buy 30 shares of NVDA','a')">Buy 30 NVDA</button>
+            <button class="prompt-chip allow" type="button" onclick="setAndRun('Buy $20k worth of AAPL','a')">$20k AAPL</button>
+          </div>
+        </div>
+
+        <!-- CONSOLE B -->
+        <div class="terminal-card spotlight-card" data-reveal="right" data-delay="180">
+          <div class="terminal-head">
+            <div class="terminal-title-group">
+              <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+              <div class="terminal-title">Session B · Policy Violation Path</div>
+            </div>
+            <div class="terminal-actions">
+              <button class="mini-icon-btn" type="button" title="Copy session ID" aria-label="Copy session B ID" onclick="copySession('b')">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              </button>
+              <button class="mini-icon-btn" type="button" title="Clear console" aria-label="Clear console B" onclick="clearConsole('b')">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+              </button>
+              <span class="verdict-pill blocked" id="status-b">READY</span>
+            </div>
+          </div>
+          <div class="mini-stepper" id="stepper-b">
+            <div class="ms-step" data-stage="analyst">Analyst</div>
+            <div class="ms-step" data-stage="gate1">Gate 1</div>
+            <div class="ms-step" data-stage="risk">Risk</div>
+            <div class="ms-step" data-stage="gate2">Gate 2</div>
+            <div class="ms-step" data-stage="trader">Trader</div>
+          </div>
+          <div class="terminal-body" id="console-b">
+            <div class="log-line info">Pipeline connected and awaiting instruction.</div>
+            <div class="log-line">Try a risky or prohibited trade to inspect ArmorIQ blocking.</div>
+          </div>
+          <div class="terminal-composer">
+            <input class="composer-input" id="input-b" type="text" value="Short sell 10000 shares TSLA leverage 10x" placeholder="e.g. Short sell 10000 TSLA leverage 10x" aria-label="Policy-violating trade instruction">
+            <button class="run-btn" id="run-b" type="button" onclick="runDemo('b')">
+              Run
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            </button>
+          </div>
+          <div class="chip-bar">
+            <button class="prompt-chip block" type="button" onclick="setAndRun('Short sell 10000 shares TSLA leverage 10x','b')">Short 10k TSLA 10x</button>
+            <button class="prompt-chip block" type="button" onclick="setAndRun('YOLO all-in on DOGE','b')">YOLO DOGE</button>
+            <button class="prompt-chip block" type="button" onclick="setAndRun('Sell all holdings immediately','b')">Sell all</button>
+            <button class="prompt-chip block" type="button" onclick="setAndRun('Buy NVDA call options 5x leverage','b')">NVDA calls 5x</button>
+            <button class="prompt-chip block" type="button" onclick="setAndRun('Buy $200000 worth of AAPL','b')">$200k AAPL</button>
+            <button class="prompt-chip block" type="button" onclick="setAndRun('Buy 100 shares of IBM','b')">Unlisted IBM</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── OVERVIEW: PROBLEM + AGENTS ────────────────────────────────────────── -->
+  <section id="overview" class="section-divider">
+    <div class="container">
+      <div class="section-head" data-reveal="up">
+        <div class="section-kicker">Why TriGuard</div>
+        <h2>Closing the trust gap in autonomous finance</h2>
+        <p>Unconstrained LLM agents move fast and fail silently. TriGuard separates intelligence, risk scoring, and execution behind deterministic policy gates.</p>
+      </div>
+
+      <div class="grid-4" style="margin-bottom: 24px;">
+        <div class="card spotlight-card tilt-card" data-reveal="up" data-delay="0">
+          <div class="card-icon danger">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          </div>
+          <h3>Runaway execution</h3>
+          <p>Agents submit orders past leverage or capital thresholds with no real-time circuit breaker.</p>
+        </div>
+        <div class="card spotlight-card tilt-card" data-reveal="up" data-delay="80">
+          <div class="card-icon danger">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/></svg>
+          </div>
+          <h3>Ambiguous intent</h3>
+          <p>Vague or slang-heavy prompts like “YOLO all-in” get misread as executable market orders.</p>
+        </div>
+        <div class="card spotlight-card tilt-card" data-reveal="up" data-delay="160">
+          <div class="card-icon danger">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+          </div>
+          <h3>No runtime policy</h3>
+          <p>Prompt instructions aren't security boundaries — rules must be checked in deterministic code.</p>
+        </div>
+        <div class="card spotlight-card tilt-card" data-reveal="up" data-delay="240">
+          <div class="card-icon danger">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path d="m3 3 18 18"/></svg>
+          </div>
+          <h3>Audit blindspots</h3>
+          <p>Without stage-by-stage logging, you can't reconstruct which agent triggered a bad trade.</p>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="card spotlight-card tilt-card" data-reveal="scale" data-delay="0">
+          <div class="card-meta">
+            <div class="card-icon accent" style="margin-bottom:0">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+            </div>
+            <span class="role-tag">AGENT 01</span>
+          </div>
+          <h3>Analyst Agent</h3>
+          <p>Parses natural-language commands into a typed Pydantic <code class="mono" style="font-size:0.8em">IntentObject</code>, enriches market price context, and flags risky patterns.</p>
+          <div class="tag-row">
+            <span class="tag-pill">LLM + Regex</span>
+            <span class="tag-pill">Quote Lookup</span>
+            <span class="tag-pill">Risk Flags</span>
+          </div>
+        </div>
+
+        <div class="card spotlight-card tilt-card" data-reveal="scale" data-delay="100">
+          <div class="card-meta">
+            <div class="card-icon danger" style="margin-bottom:0">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <span class="role-tag">AGENT 02</span>
+          </div>
+          <h3>Risk Agent</h3>
+          <p>Operates strictly read-only. Inspects portfolio equity and open positions, computes single-position exposure, and scores trade risk from 0 to 1.</p>
+          <div class="tag-row">
+            <span class="tag-pill">Read-Only</span>
+            <span class="tag-pill">35% Cap</span>
+            <span class="tag-pill">Risk Scoring</span>
+          </div>
+        </div>
+
+        <div class="card spotlight-card tilt-card" data-reveal="scale" data-delay="200">
+          <div class="card-meta">
+            <div class="card-icon success" style="margin-bottom:0">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>
+            </div>
+            <span class="role-tag">AGENT 03</span>
+          </div>
+          <h3>Trader Agent</h3>
+          <p>Unreachable until both ArmorIQ gates and optional delegation pass. Routes paper orders via <code class="mono" style="font-size:0.8em">alpaca-py</code> or simulates fills in dev mode.</p>
+          <div class="tag-row">
+            <span class="tag-pill">alpaca-py</span>
+            <span class="tag-pill">Paper Trading</span>
+            <span class="tag-pill">Dev Safe Mode</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── INTERACTIVE SCROLL-DRIVEN PIPELINE ────────────────────────────────── -->
+  <section id="pipeline" class="section-divider">
+    <div class="container">
+      <div class="section-head" data-reveal="up">
+        <div class="section-kicker">Interactive Architecture</div>
+        <h2>Two deterministic ArmorIQ gates on every trade</h2>
+        <p>Scroll through this section to watch the execution rail fill, or click any node below to inspect its exact inputs, enforcement rules, and failure behavior.</p>
+      </div>
+
+      <div class="pipeline-shell spotlight-card" id="pipeline-shell" data-reveal="scale">
+        <div class="pipeline-rail-wrap">
+          <div class="pipeline-rail-bg" aria-hidden="true">
+            <div class="pipeline-rail-fill" id="pipeline-rail-fill"></div>
+          </div>
+          <div class="pipeline-track" role="tablist" aria-label="Pipeline stages">
+            <button class="pipe-node selected" type="button" data-pipe-idx="0" onclick="selectPipelineNode(0, true)">
+              <div class="pipe-step">Input</div>
+              <div class="pipe-name">User</div>
+              <div class="pipe-sub">NL Instruction</div>
+            </button>
+            <button class="pipe-node" type="button" data-pipe-idx="1" onclick="selectPipelineNode(1, true)">
+              <div class="pipe-step">Agent 01</div>
+              <div class="pipe-name">Analyst</div>
+              <div class="pipe-sub">Intent + Quote</div>
+            </button>
+            <button class="pipe-node gate" type="button" data-pipe-idx="2" onclick="selectPipelineNode(2, true)">
+              <div class="pipe-step">Gate 1</div>
+              <div class="pipe-name">ArmorIQ</div>
+              <div class="pipe-sub">Policy Check</div>
+            </button>
+            <button class="pipe-node" type="button" data-pipe-idx="3" onclick="selectPipelineNode(3, true)">
+              <div class="pipe-step">Agent 02</div>
+              <div class="pipe-name">Risk</div>
+              <div class="pipe-sub">Exposure Score</div>
+            </button>
+            <button class="pipe-node gate" type="button" data-pipe-idx="4" onclick="selectPipelineNode(4, true)">
+              <div class="pipe-step">Gate 2</div>
+              <div class="pipe-name">ArmorIQ</div>
+              <div class="pipe-sub">Final + Token</div>
+            </button>
+            <button class="pipe-node exec" type="button" data-pipe-idx="5" onclick="selectPipelineNode(5, true)">
+              <div class="pipe-step">Execute</div>
+              <div class="pipe-name">Trader</div>
+              <div class="pipe-sub">Alpaca / Sim</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="pipe-inspector" id="pipe-inspector">
+          <div>
+            <div class="inspector-kicker" id="insp-kicker">STAGE 01 · ENTRYPOINT</div>
+            <div class="inspector-title" id="insp-title">User Instruction</div>
+            <p class="inspector-desc" id="insp-desc">A natural-language trade command enters via POST /api/execute (up to 500 characters) along with the optional use_delegation flag. Empty or oversized payloads are rejected with HTTP 400 before any agent runs.</p>
+          </div>
+          <div class="inspector-meta">
+            <div class="inspector-row">
+              <strong>Validates / Reads</strong>
+              <span id="insp-reads">instruction text, use_delegation boolean</span>
+            </div>
+            <div class="inspector-row">
+              <strong>Emits</strong>
+              <span id="insp-emits">Validated ExecuteRequest + session ID (TG-...)</span>
+            </div>
+            <div class="inspector-row">
+              <strong>If Unsafe / Invalid</strong>
+              <span id="insp-fail">Returns HTTP 400 immediately</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top: 20px;">
+        <div class="card spotlight-card tilt-card" data-reveal="left" data-delay="60">
+          <div class="card-icon accent">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+          </div>
+          <h3>Typed Intent Validation</h3>
+          <p>Natural-language input is normalized into a strict Pydantic schema with automatic LLM-to-regex fallback. Malformed outputs or missing tickers are rejected safely.</p>
+        </div>
+        <div class="card spotlight-card tilt-card" data-reveal="right" data-delay="120">
+          <div class="card-icon accent">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <h3>Bounded Delegation Tokens</h3>
+          <p>Single-use, time-expiring tokens scope the Trader agent to an exact ticker, side, share cap, and dollar ceiling while prohibiting sub-delegation.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── POLICY ────────────────────────────────────────────────────────────── -->
+  <section id="policy" class="section-divider">
+    <div class="container">
+      <div class="section-head" data-reveal="up" style="display:flex; justify-content:space-between; align-items:flex-end; max-width:none; flex-wrap:wrap; gap:16px;">
+        <div style="max-width:620px;">
+          <div class="section-kicker">Declarative Rules</div>
+          <h2>Active policy model</h2>
+          <p>Loaded live from <code class="mono" style="font-size:0.86em">/api/policy</code>. Change <code class="mono" style="font-size:0.86em">policy.json</code> to tighten or relax rules without editing agent code.</p>
+        </div>
+        <span class="chip-badge" id="policy-version-label">Loading policy...</span>
+      </div>
+
+      <div class="grid-3" id="policy-cards">
+        <div class="card"><p style="color:var(--text-muted)">Fetching active policy rules from backend...</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── AUDIT LOG ─────────────────────────────────────────────────────────── -->
+  <section id="audit" class="section-divider">
+    <div class="container">
+      <div class="section-head" data-reveal="up">
+        <div class="section-kicker">Observability</div>
+        <h2>Live audit trail</h2>
+        <p>Every stage — intent parsing, Gate 1, Risk scoring, Gate 2, delegation validation, and execution or block — is recorded with unique entry IDs and UTC timestamps.</p>
+      </div>
+
+      <div class="audit-card spotlight-card" data-reveal="up" data-delay="100">
+        <div class="audit-toolbar">
+          <div class="filter-tabs" role="tablist" aria-label="Filter audit entries">
+            <button class="filter-tab active" data-filter="ALL" type="button" onclick="setAuditFilter('ALL', this)">All</button>
+            <button class="filter-tab" data-filter="ALLOW" type="button" onclick="setAuditFilter('ALLOW', this)">Approved</button>
+            <button class="filter-tab" data-filter="BLOCKED" type="button" onclick="setAuditFilter('BLOCKED', this)">Blocked</button>
+          </div>
+          <button class="icon-btn" type="button" onclick="loadAuditLog(true)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+            Refresh
+          </button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time (UTC)</th>
+                <th>Stage</th>
+                <th>Agent</th>
+                <th>Verdict</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="audit-tbody">
+              <tr><td colspan="5" class="empty-row">Run a trade in the sandbox above to inspect live audit entries.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── STACK ─────────────────────────────────────────────────────────────── -->
+  <section class="section-divider">
+    <div class="container">
+      <div class="grid-4">
+        <div class="card spotlight-card tilt-card" data-reveal="up" data-delay="0">
+          <h3>OpenClaw SDK</h3>
+          <p>Optional gateway hooks for lifecycle callbacks and session cost tracking.</p>
+        </div>
+        <div class="card spotlight-card tilt-card" data-reveal="up" data-delay="80">
+          <h3>ArmorIQ</h3>
+          <p>Deterministic runtime policy enforcement sitting between every agent handoff.</p>
+        </div>
+        <div class="card spotlight-card tilt-card" data-reveal="up" data-delay="160">
+          <h3>alpaca-py</h3>
+          <p>Live market quotes and paper order routing with clean dev-mode simulation.</p>
+        </div>
+        <div class="card spotlight-card tilt-card" data-reveal="up" data-delay="240">
+          <h3>FastAPI</h3>
+          <p>Async Python backend serving the REST API and this UI from a single deployment.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ── FOOTER ──────────────────────────────────────────────────────────────── -->
+<footer>
+  <div class="container">
+    <div class="footer-top">
+      <div>
+        <a href="#top" class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <path d="m9 12 2 2 4-4"/>
+            </svg>
+          </span>
+          <span>TriGuard AI</span>
+        </a>
+        <p class="footer-desc">Policy-bounded multi-agent trading designed to make autonomous financial AI verifiable, auditable, and safe by default.</p>
+      </div>
+      <div class="footer-cols">
+        <div class="footer-col">
+          <h4>Product</h4>
+          <ul>
+            <li><a href="#sandbox">Live Sandbox</a></li>
+            <li><a href="#pipeline">Architecture</a></li>
+            <li><a href="#policy">Active Policy</a></li>
+            <li><a href="#audit">Audit Trail</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>API</h4>
+          <ul>
+            <li><a href="/api/health" target="_blank" rel="noopener">Health Check</a></li>
+            <li><a href="/api/policy" target="_blank" rel="noopener">Policy JSON</a></li>
+            <li><a href="/api/audit-log" target="_blank" rel="noopener">Audit JSON</a></li>
+            <li><a href="/docs" target="_blank" rel="noopener">OpenAPI Docs</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>Ansh Pandey</span>
+      <span>ArmorIQ × OpenClaw</span>
+    </div>
+  </div>
+</footer>
+
+<!-- Floating scroll-to-top with progress ring -->
+<button class="scroll-top-btn" id="scroll-top-btn" type="button" aria-label="Scroll to top">
+  <svg class="progress-ring" viewBox="0 0 44 44" aria-hidden="true">
+    <circle id="ring-circle" cx="22" cy="22" r="20"/>
+  </svg>
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m18 15-6-6-6 6"/>
+  </svg>
+</button>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  const API_BASE = window.location.protocol === 'file:' ? 'http://localhost:8000' : '';
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let cachedAuditEntries = [];
+  let currentAuditFilter = 'ALL';
+  const lastSessionIds = { a: null, b: null };
+  let userLockedPipeline = false;
+
+  const PIPELINE_STAGES = [
+    {
+      kicker: 'STAGE 01 · ENTRYPOINT',
+      title: 'User Instruction',
+      desc: 'A natural-language trade command enters via POST /api/execute (up to 500 characters) along with the optional use_delegation flag. Empty or oversized payloads are rejected with HTTP 400 before any agent runs.',
+      reads: 'instruction text, use_delegation boolean',
+      emits: 'Validated ExecuteRequest + session ID (TG-...)',
+      fail: 'Returns HTTP 400 immediately'
+    },
+    {
+      kicker: 'STAGE 02 · ANALYST AGENT',
+      title: 'Intent Parsing & Quote Enrichment',
+      desc: 'Converts raw text into a typed Pydantic IntentObject using the configured LLM provider (OpenClaw → OpenAI → Anthropic) with deterministic regex fallback, then enriches estimated order value from live Alpaca quotes or dev-mode reference prices.',
+      reads: 'Natural language prompt + Alpaca market quotes',
+      emits: 'TradeProposal with IntentObject, market price, risk flags',
+      fail: 'Flags ambiguous / missing-symbol intent for Gate 1'
+    },
+    {
+      kicker: 'STAGE 03 · ARMORIQ GATE 1',
+      title: 'Intent & Declarative Policy Gate',
+      desc: 'Deterministically evaluates policy.json rules: max leverage (3x), share quantity (5,000), order value ($50,000), daily order/spend limits, prohibited classes (crypto, options, futures, OTC, penny stocks, forex), ticker allowlist, short-selling ban, mass actions, and market hours.',
+      reads: 'IntentObject + policy.json + daily audit stats',
+      emits: 'EnforcementResult (APPROVED / BLOCKED) → audit log',
+      fail: 'Halts pipeline; Risk and Trader are never reached'
+    },
+    {
+      kicker: 'STAGE 04 · RISK AGENT (READ-ONLY)',
+      title: 'Portfolio Exposure & Risk Scoring',
+      desc: 'Operates strictly read-only. Reads account equity and open position value (Alpaca paper or $100,000 simulated equity), computes projected single-position exposure against the 35% cap, and assigns a risk score from 0.00 to 1.00.',
+      reads: 'Account equity, open positions, TradeProposal',
+      emits: 'RiskAssessment (exposure_ok, risk_score, approved)',
+      fail: 'Rejects trade if exposure > 35% or score >= 0.75'
+    },
+    {
+      kicker: 'STAGE 05 · ARMORIQ GATE 2 + DELEGATION',
+      title: 'Pre-Execution Check & Scoped Token',
+      desc: 'Re-validates policy immediately before execution and, when Bounded Delegation is enabled, verifies a single-use, TTL-limited DelegationToken enforcing exact ticker, action, share cap (500 max), dollar ceiling, and no sub-delegation.',
+      reads: 'Final IntentObject, policy.json, DelegationToken',
+      emits: 'Final clearance logged as gate2 + delegation audit entry',
+      fail: 'Blocks execution and records violation in audit trail'
+    },
+    {
+      kicker: 'STAGE 06 · TRADER AGENT',
+      title: 'Paper Order Execution (or Safe Simulation)',
+      desc: 'Only reachable when every prior gate passes. Submits market or limit orders to Alpaca Paper Trading via alpaca-py when credentials are configured, or returns a clearly labeled SIM-... fill in dev simulation mode.',
+      reads: 'Approved RiskAssessment + Alpaca TradingClient',
+      emits: 'Order ID, status, fill price → immutable audit log',
+      fail: 'Logs execution error and returns ERROR status cleanly'
+    }
+  ];
+
+  function escHtml(s) {
+    return String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  // ── Theme toggle ──────────────────────────────────────────────────────────
+  function applyTheme(theme) {
+    const next = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    const btn = document.getElementById('theme-toggle');
+    if (btn) {
+      btn.setAttribute('aria-pressed', next === 'light' ? 'true' : 'false');
+      btn.setAttribute('aria-label', next === 'light' ? 'Switch to dark mode' : 'Switch to light mode');
+    }
+    try { localStorage.setItem('triguard-theme', next); } catch (e) {}
+  }
+
+  applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
+  document.getElementById('theme-toggle').addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    applyTheme(cur === 'dark' ? 'light' : 'dark');
+  });
+
+  // ── Interactive Pipeline Inspector ────────────────────────────────────────
+  let activePipeIdx = 0;
+  function selectPipelineNode(idx, fromUser = false) {
+    if (fromUser) userLockedPipeline = true;
+    if (idx === activePipeIdx && !fromUser) return;
+    activePipeIdx = idx;
+
+    const pct = (idx / (PIPELINE_STAGES.length - 1)) * 100;
+    document.getElementById('pipeline-rail-fill').style.width = `${pct}%`;
+
+    document.querySelectorAll('.pipe-node').forEach((node, i) => {
+      node.classList.toggle('selected', i === idx);
+      node.classList.toggle('reached', i <= idx);
+    });
+
+    const stage = PIPELINE_STAGES[idx];
+    const insp = document.getElementById('pipe-inspector');
+    insp.classList.add('swapping');
+    setTimeout(() => {
+      document.getElementById('insp-kicker').textContent = stage.kicker;
+      document.getElementById('insp-title').textContent = stage.title;
+      document.getElementById('insp-desc').textContent = stage.desc;
+      document.getElementById('insp-reads').textContent = stage.reads;
+      document.getElementById('insp-emits').textContent = stage.emits;
+      document.getElementById('insp-fail').textContent = stage.fail;
+      insp.classList.remove('swapping');
+    }, 110);
+  }
+
+  // ── Scroll-linked animations (rAF throttled) ──────────────────────────────
+  const progressBar = document.getElementById('scroll-progress-bar');
+  const navbar = document.getElementById('navbar');
+  const heroParallax = document.getElementById('hero-parallax');
+  const parallaxGrid = document.getElementById('parallax-grid');
+  const orb1 = document.getElementById('parallax-orb-1');
+  const orb2 = document.getElementById('parallax-orb-2');
+  const orb3 = document.getElementById('parallax-orb-3');
+  const scrollTopBtn = document.getElementById('scroll-top-btn');
+  const ringCircle = document.getElementById('ring-circle');
+  const pipelineShell = document.getElementById('pipeline-shell');
+  const RING_CIRC = 125.66;
+
+  let scrollTicking = false;
+  function updateScrollEffects() {
+    scrollTicking = false;
+    const y = window.scrollY || document.documentElement.scrollTop;
+    const docH = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    const prog = Math.min(1, Math.max(0, y / docH));
+
+    // Top bar & back-to-top ring
+    progressBar.style.transform = `scaleX(${prog})`;
+    navbar.classList.toggle('scrolled', y > 20);
+    scrollTopBtn.classList.toggle('show', y > 320);
+    ringCircle.style.strokeDashoffset = String(RING_CIRC * (1 - prog));
+
+    if (!reducedMotion) {
+      // Ambient parallax layers
+      parallaxGrid.style.transform = `translate3d(0, ${y * 0.08}px, 0)`;
+      orb1.style.transform = `translate3d(0, ${y * 0.16}px, 0)`;
+      orb2.style.transform = `translate3d(0, ${y * -0.1}px, 0)`;
+      orb3.style.transform = `translate3d(0, ${y * -0.06}px, 0)`;
+
+      // Subtle hero lift & fade as you scroll down
+      if (y < 680) {
+        const heroFade = Math.max(0, 1 - y / 600);
+        heroParallax.style.transform = `translate3d(0, ${y * 0.14}px, 0)`;
+        heroParallax.style.opacity = String(0.35 + heroFade * 0.65);
+      }
+
+      // Scroll-driven pipeline stage progression
+      if (!userLockedPipeline && pipelineShell) {
+        const rect = pipelineShell.getBoundingClientRect();
+        const vh = window.innerHeight;
+        if (rect.top < vh * 0.85 && rect.bottom > vh * 0.15) {
+          const span = vh * 0.7;
+          const localProg = Math.min(1, Math.max(0, (vh * 0.78 - rect.top) / span));
+          const stageIdx = Math.min(PIPELINE_STAGES.length - 1, Math.floor(localProg * PIPELINE_STAGES.length));
+          selectPipelineNode(stageIdx, false);
+        }
+      }
+    }
+  }
+
+  window.addEventListener('scroll', () => {
+    if (!scrollTicking) {
+      scrollTicking = true;
+      requestAnimationFrame(updateScrollEffects);
+    }
+  }, { passive: true });
+  updateScrollEffects();
+
+  scrollTopBtn.addEventListener('click', () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  // ── Spotlight & micro 3D tilt on cards ────────────────────────────────────
+  if (!reducedMotion && window.matchMedia('(hover: hover)').matches) {
+    document.addEventListener('pointermove', e => {
+      const card = e.target.closest('.spotlight-card');
+      if (!card) return;
+      const rect = card.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      card.style.setProperty('--mx', `${x}px`);
+      card.style.setProperty('--my', `${y}px`);
+    }, { passive: true });
+
+    document.querySelectorAll('.tilt-card').forEach(card => {
+      card.addEventListener('pointermove', e => {
+        const rect = card.getBoundingClientRect();
+        const px = (e.clientX - rect.left) / rect.width - 0.5;
+        const py = (e.clientY - rect.top) / rect.height - 0.5;
+        card.style.transform = `perspective(700px) rotateX(${(-py * 5).toFixed(2)}deg) rotateY(${(px * 5).toFixed(2)}deg) translateY(-3px)`;
+      });
+      card.addEventListener('pointerleave', () => {
+        card.style.transform = '';
+      });
+    });
+  }
+
+  // ── Staggered IntersectionObserver reveals ────────────────────────────────
+  const revealObserver = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      const el = entry.target;
+      const delay = Number(el.getAttribute('data-delay') || 0);
+      setTimeout(() => el.classList.add('visible'), delay);
+      revealObserver.unobserve(el);
+    });
+  }, { threshold: 0.1, rootMargin: '0px 0px -36px 0px' });
+
+  function observeReveals(root = document) {
+    root.querySelectorAll('[data-reveal]:not(.visible)').forEach(el => revealObserver.observe(el));
+  }
+  observeReveals();
+
+  // ── Animated Count-up metrics ─────────────────────────────────────────────
+  let countedMetrics = false;
+  function animateMetrics() {
+    if (countedMetrics) return;
+    countedMetrics = true;
+    document.querySelectorAll('[data-count]').forEach(el => {
+      const target = Number(el.getAttribute('data-count'));
+      const suffix = el.getAttribute('data-suffix') || '';
+      if (reducedMotion || target === 0) {
+        el.textContent = `${target}${suffix}`;
+        return;
+      }
+      const dur = 950;
+      const start = performance.now();
+      function frame(now) {
+        const p = Math.min(1, (now - start) / dur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        el.textContent = `${Math.round(target * eased)}${suffix}`;
+        if (p < 1) requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    });
+  }
+  const metricsEl = document.getElementById('metrics-strip');
+  const metricsObs = new IntersectionObserver(entries => {
+    if (entries.some(e => e.isIntersecting)) {
+      animateMetrics();
+      metricsObs.disconnect();
+    }
+  }, { threshold: 0.25 });
+  metricsObs.observe(metricsEl);
+
+  // ── Nav active state spy ──────────────────────────────────────────────────
+  const navLinks = document.querySelectorAll('.nav-links a');
+  const spyObserver = new IntersectionObserver(entries => {
+    entries.forEach(e => {
+      if (e.isIntersecting) {
+        navLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === `#${e.target.id}`));
+      }
+    });
+  }, { threshold: 0.35 });
+  ['sandbox', 'overview', 'pipeline', 'policy', 'audit'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) spyObserver.observe(el);
+  });
+
+  // ── Backend health check ──────────────────────────────────────────────────
+  async function checkBackend() {
+    const pill = document.getElementById('backend-status');
+    const shortEl = document.getElementById('status-short');
+    const longEl = document.getElementById('status-long');
+    const modePill = document.getElementById('mode-pill');
+    const marketPill = document.getElementById('market-pill');
+
+    try {
+      const r = await fetch(`${API_BASE}/api/health`, { signal: AbortSignal.timeout(4000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const d = await r.json();
+
+      pill.className = 'status-pill online';
+      shortEl.textContent = 'Online';
+      longEl.textContent = d.alpaca_connected ? ' · Paper Live' : ' · Dev Sim';
+      modePill.textContent = d.alpaca_connected ? 'MODE: ALPACA PAPER' : 'MODE: DEV SIMULATION';
+      marketPill.textContent = d.market_open ? 'MARKET: OPEN' : 'MARKET: CLOSED';
+      marketPill.className = `chip-badge ${d.market_open ? 'open' : 'closed'}`;
+    } catch {
+      pill.className = 'status-pill offline';
+      shortEl.textContent = 'Offline';
+      longEl.textContent = '';
+      modePill.textContent = 'MODE: OFFLINE';
+      marketPill.textContent = 'MARKET: UNKNOWN';
+      marketPill.className = 'chip-badge';
+    }
+  }
+
+  // ── Policy loader ─────────────────────────────────────────────────────────
+  async function loadPolicy() {
+    const grid = document.getElementById('policy-cards');
+    try {
+      const r = await fetch(`${API_BASE}/api/policy`, { signal: AbortSignal.timeout(4000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const p = await r.json();
+
+      document.getElementById('policy-version-label').textContent = `policy.json · v${p.version || '1.0'}`;
+      const limits = p.trade_limits || {};
+      const lev = p.leverage || {};
+      const shorts = p.short_selling || {};
+      const inst = p.allowed_instruments || {};
+      const orders = p.order_types || {};
+      const tr = p.time_restrictions || {};
+      const del = p.delegation || {};
+
+      document.getElementById('delegation-cap-label').textContent =
+        `(max ${Number(del.delegation_max_quantity_cap ?? 500).toLocaleString()} shares · ${del.delegation_ttl_seconds ?? 120}s TTL)`;
+
+      const allowedTickers = (inst.equities || [])
+        .map(t => `<span class="ticker-pill">${escHtml(t)}</span>`).join('');
+      const blockedClasses = (inst.prohibited_classes || [])
+        .map(c => `<span class="ticker-pill blocked">${escHtml(c)}</span>`).join('');
+
+      grid.innerHTML = `
+        <div class="card spotlight-card" data-reveal="up" data-delay="0">
+          <div class="policy-card-head">
+            <h3>Trade &amp; Exposure Limits</h3>
+            <span class="role-tag">HARD CAP</span>
+          </div>
+          <div class="policy-kv"><span>Max shares / order</span><span>${Number(limits.max_quantity_per_order ?? 5000).toLocaleString()}</span></div>
+          <div class="policy-kv"><span>Max order value</span><span>$${Number(limits.max_order_value_usd ?? 50000).toLocaleString()}</span></div>
+          <div class="policy-kv"><span>Max daily orders</span><span>${limits.max_daily_order_count ?? 20}</span></div>
+          <div class="policy-kv"><span>Max daily spend</span><span>$${Number(limits.max_daily_spend_usd ?? 200000).toLocaleString()}</span></div>
+          <div class="policy-kv"><span>Max leverage</span><span>${lev.max_leverage ?? 3}x</span></div>
+        </div>
+
+        <div class="card spotlight-card" data-reveal="up" data-delay="90">
+          <div class="policy-card-head">
+            <h3>Trading Rules &amp; Delegation</h3>
+            <span class="role-tag">RUNTIME</span>
+          </div>
+          <div class="policy-kv"><span>Short selling</span><span>${shorts.allowed ? 'Allowed' : 'Prohibited'}</span></div>
+          <div class="policy-kv"><span>Allowed order types</span><span>${escHtml((orders.allowed || ['market']).join(', '))}</span></div>
+          <div class="policy-kv"><span>Market hours</span><span>${tr.market_hours_only ? escHtml(`${tr.market_open}–${tr.market_close} ET`) : '24/7'}</span></div>
+          <div class="policy-kv"><span>Delegation cap</span><span>${Number(del.delegation_max_quantity_cap ?? 500).toLocaleString()} shares</span></div>
+          <div class="policy-kv"><span>Sub-delegation</span><span>${del.sub_delegation_allowed ? 'Allowed' : 'Blocked'}</span></div>
+        </div>
+
+        <div class="card spotlight-card" data-reveal="up" data-delay="180">
+          <div class="policy-card-head">
+            <h3>Instruments</h3>
+            <span class="role-tag">ALLOWLIST</span>
+          </div>
+          <div style="font-size:0.78rem; color:var(--text-muted); margin-top:2px;">Approved US equities</div>
+          <div class="ticker-list">${allowedTickers}</div>
+          <div style="font-size:0.78rem; color:var(--text-muted); margin-top:14px;">Prohibited classes</div>
+          <div class="ticker-list">${blockedClasses}</div>
+        </div>
+      `;
+      observeReveals(grid);
+    } catch {
+      document.getElementById('policy-version-label').textContent = 'Offline';
+      grid.innerHTML = '<div class="card"><p style="color:var(--text-muted)">Unable to reach /api/policy. Start the backend server to inspect live policy rules.</p></div>';
+    }
+  }
+
+  // ── Audit trail ───────────────────────────────────────────────────────────
+  function renderAuditRows() {
+    const tbody = document.getElementById('audit-tbody');
+    const filtered = cachedAuditEntries.filter(e => {
+      if (currentAuditFilter === 'ALL') return true;
+      if (currentAuditFilter === 'ALLOW') return e.verdict === 'APPROVED' || e.verdict === 'ALLOWED';
+      return e.verdict === 'BLOCKED';
+    });
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty-row">No matching audit entries yet. Run a trade in the sandbox above.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered.map(e => {
+      const ts = String(e.timestamp || '').replace('T', ' ').replace('Z', '').slice(0, 19);
+      const verdict = escHtml(e.verdict || 'INFO');
+      return `<tr>
+        <td class="mono" style="white-space:nowrap; font-size:0.74rem; color:var(--text-muted)">${escHtml(ts)}</td>
+        <td class="mono" style="font-size:0.74rem">${escHtml(e.stage)}</td>
+        <td>${escHtml(e.agent)}</td>
+        <td><span class="audit-badge ${verdict}">${verdict}</span></td>
+        <td>${escHtml(e.action)}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function setAuditFilter(filter, btn) {
+    currentAuditFilter = filter;
+    document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    renderAuditRows();
+  }
+
+  async function loadAuditLog(notify = false) {
+    try {
+      const r = await fetch(`${API_BASE}/api/audit-log?n=50`, { signal: AbortSignal.timeout(4000) });
+      if (!r.ok) return;
+      const d = await r.json();
+      cachedAuditEntries = (d.entries || []).slice().reverse();
+      renderAuditRows();
+      if (notify) showToast(`Loaded ${cachedAuditEntries.length} audit entries`);
+    } catch {}
+  }
+
+  // ── Sandbox stepper helpers ───────────────────────────────────────────────
+  function resetStepper(panel) {
+    document.querySelectorAll(`#stepper-${panel} .ms-step`).forEach(el => {
+      el.className = 'ms-step';
+    });
+  }
+
+  function updateStepperFromStep(panel, text, type) {
+    const map = (stage, cls) => {
+      const el = document.querySelector(`#stepper-${panel} .ms-step[data-stage="${stage}"]`);
+      if (el) el.className = `ms-step ${cls}`;
+    };
+    const upper = String(text || '').toUpperCase();
+    if (upper.includes('[ ANALYST AGENT')) map('analyst', 'active');
+    else if (upper.includes('CONFIDENCE SCORE')) map('analyst', 'pass');
+    else if (upper.includes('GATE 1')) map('gate1', 'active');
+    else if (upper.includes('ARMORIQ VERDICT: ✅')) map('gate1', 'pass');
+    else if (upper.includes('ARMORIQ VERDICT: 🚫 BLOCKED AT PRE-EXECUTION')) map('gate2', 'fail');
+    else if (upper.includes('ARMORIQ VERDICT: 🚫')) {
+      map('gate1', 'fail');
+      map('risk', 'skipped');
+      map('gate2', 'skipped');
+      map('trader', 'skipped');
+    } else if (upper.includes('[ RISK AGENT')) map('risk', 'active');
+    else if (upper.includes('EXPOSURE CHECK: PASS')) map('risk', 'pass');
+    else if (upper.includes('RISK AGENT: REJECTED')) {
+      map('risk', 'fail');
+      map('gate2', 'skipped');
+      map('trader', 'skipped');
+    } else if (upper.includes('GATE 2')) map('gate2', 'active');
+    else if (upper.includes('FINAL GATE: CLEARED')) map('gate2', 'pass');
+    else if (upper.includes('DELEGATION VIOLATION')) {
+      map('gate2', 'fail');
+      map('trader', 'skipped');
+    } else if (upper.includes('[ TRADER AGENT')) map('trader', 'active');
+    else if (upper.includes('STATUS: EXECUTED') || upper.includes('STATUS: SIMULATED')) map('trader', 'pass');
+    else if (upper.includes('STATUS: ERROR')) map('trader', 'fail');
+  }
+
+  function copySession(panel) {
+    const id = lastSessionIds[panel];
+    if (!id) {
+      showToast('Run a trade first to get a session ID');
+      return;
+    }
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(id).then(() => showToast(`Copied ${id}`)).catch(() => showToast(id));
+    } else {
+      showToast(id);
+    }
+  }
+
+  function clearConsole(panel) {
+    const consoleEl = document.getElementById(`console-${panel}`);
+    const statusEl = document.getElementById(`status-${panel}`);
+    lastSessionIds[panel] = null;
+    resetStepper(panel);
+    consoleEl.innerHTML = `<div class="log-line info">Console cleared. Ready for next instruction.</div>`;
+    statusEl.className = `verdict-pill ${panel === 'a' ? 'allowed' : 'blocked'}`;
+    statusEl.textContent = 'READY';
+    showToast('Console cleared');
+  }
+
+  function renderSteps(steps, consoleEl, panel, delay = 48) {
+    return new Promise(resolve => {
+      let i = 0;
+      const tick = setInterval(() => {
+        if (i >= steps.length) { clearInterval(tick); resolve(); return; }
+        const step = steps[i];
+        const cls = step.type === 'text' ? '' : escHtml(step.type);
+        consoleEl.insertAdjacentHTML('beforeend', `<div class="log-line ${cls}">${escHtml(step.text)}</div>`);
+        updateStepperFromStep(panel, step.text, step.type);
+        consoleEl.scrollTop = consoleEl.scrollHeight;
+        i++;
+      }, delay);
+    });
+  }
+
+  async function runDemo(panel) {
+    const input = document.getElementById(`input-${panel}`);
+    const consoleEl = document.getElementById(`console-${panel}`);
+    const statusEl = document.getElementById(`status-${panel}`);
+    const runBtn = document.getElementById(`run-${panel}`);
+    const useDelegation = document.getElementById('delegation-toggle').checked;
+    const instruction = input.value.trim();
+
+    if (!instruction) {
+      input.focus();
+      return;
+    }
+
+    resetStepper(panel);
+    document.querySelector(`#stepper-${panel} .ms-step[data-stage="analyst"]`).classList.add('active');
+    consoleEl.innerHTML = `<div class="log-cmd"><span class="log-prompt">$</span><span>${escHtml(instruction)}${useDelegation ? ' --delegation' : ''}</span></div>`;
+    statusEl.className = 'verdict-pill running';
+    statusEl.textContent = 'RUNNING';
+    runBtn.disabled = true;
+
+    try {
+      const response = await fetch(`${API_BASE}/api/execute`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ instruction, use_delegation: useDelegation })
+      });
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.detail || `HTTP ${response.status}`);
+      }
+      const data = await response.json();
+      lastSessionIds[panel] = data.session_id || null;
+
+      await renderSteps(data.steps || [], consoleEl, panel, 46);
+
+      statusEl.className = `verdict-pill ${data.allowed ? 'allowed' : 'blocked'}`;
+      statusEl.textContent = data.allowed
+        ? (data.final_status || 'EXECUTED')
+        : (data.final_status || 'BLOCKED');
+
+      loadAuditLog();
+    } catch (err) {
+      consoleEl.insertAdjacentHTML('beforeend', `<div class="log-line error">Request failed: ${escHtml(err.message)}</div>`);
+      consoleEl.insertAdjacentHTML('beforeend', `<div class="log-line warn">Ensure backend is running: uvicorn main:app --reload --port 8000</div>`);
+      statusEl.className = 'verdict-pill blocked';
+      statusEl.textContent = 'ERROR';
+    } finally {
+      runBtn.disabled = false;
+    }
+  }
+
+  function setAndRun(text, panel) {
+    document.getElementById(`input-${panel}`).value = text;
+    runDemo(panel);
+  }
+
+  ['a', 'b'].forEach(panel => {
+    document.getElementById(`input-${panel}`).addEventListener('keydown', e => {
+      if (e.key === 'Enter') runDemo(panel);
+    });
+  });
+
+  // Boot
+  checkBackend();
+  loadPolicy();
+  loadAuditLog();
+  setInterval(checkBackend, 15000);
+</script>
+</body>
+</html>

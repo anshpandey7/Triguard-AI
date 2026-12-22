@@ -1,0 +1,24 @@
+# Environment variables & secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Runtime audit logs & generated data
+data/audit/
+data/outputs/
+*.jsonl
+
+# OS / Editor / Deploy
+.DS_Store
+.vscode/
+.idea/
+.vercel/
